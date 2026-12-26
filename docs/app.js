@@ -69,39 +69,48 @@ const HANGERS = {
 };
 const BARS = { round: 'Classic', slim: 'Slim', dowel: 'Chunky', pipe: 'Pipe', rope: 'Rope' };
 const tint = id => { const c = RAILS.find(x => x[0] === id) || RAILS[0]; return `light-dark(${c[2]},${c[3]})`; };
-// The closest choice wins: this piece, then its rail, then the whole closet.
-const hangOf = it => { const g = look0.by[it.cat] || {}, o = it.hang || {}; return [o.s || g.hangS || look0.hangS, o.c || g.hang || look0.hang]; };
+// The closest choice wins: this piece, then the section or rail it hangs on, then the whole closet.
+const hangOf = (it, sec) => { const g = { ...look0.by[it.cat], ...look0.by[sec] }, o = it.hang || {}; return [o.s || g.hangS || look0.hangS, o.c || g.hang || look0.hang]; };
 const barOf = c => { const g = look0.by[c] || {}; return [g.barS || look0.barS, g.rail || look0.rail]; };
 const hanger = (kind, [s, c]) => { const h = HANGERS[s] || HANGERS.wire; return `<svg class="hang" viewBox="0 0 120 62" style="stroke-width:${h.w};color:${tint(c)}">${h[kind]}</svg>`; };
 const bar = ([s, c]) => `<div class="bar b-${s}" style="--rail:${tint(c)}"></div>`;
 
 /* ---------- closet rails ---------- */
 let view = 'closet', only = '', q = '', col = '', stale = false, fSeason = '', fOcc = '', shown = [];
-const match = i => (!q || `${i.name} ${i.brand || ''} ${i.note || ''} ${i.color}`.toLowerCase().includes(q)) && (!col || i.color === col) && (!fSeason || !i.seasons?.length || i.seasons.includes(fSeason)) && (!fOcc || !i.occ?.length || i.occ.includes(fOcc)) && (!stale || !i.worn?.length || ago(i.worn[i.worn.length - 1]) >= 60);
-const peg = (it, c, max, rowH) => {
+const HEART = '<i class="wb"><svg viewBox="0 0 24 24"><path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11Z"/></svg></i>';
+const match = i => seenIn(i) && (!q || `${i.name} ${i.brand || ''} ${i.note || ''} ${i.shop || ''} ${i.color}`.toLowerCase().includes(q)) && (!col || i.color === col) && (!fSeason || !i.seasons?.length || i.seasons.includes(fSeason)) && (!fOcc || !i.occ?.length || i.occ.includes(fOcc)) && (!stale || !i.wish) && (!stale || !i.worn?.length || ago(i.worn[i.worn.length - 1]) >= 60);
+const peg = (it, c, max, rowH, sec) => {
   const r = it.ratio || 1, real = cm({ ...it, k: 1 }).h / { jacket: 84, top: 62, dress: 93, bottom: 92 }[c.id]; let h = c.hang ? c.h * lim(real, .5, 1.06) : c.h, w = h * r; if (w > max) { w = max; h = w / r; }
   const front = c.hang === 'arm' ? Math.max(50, Math.min(74, w * .5)) : Math.min(84, w * .8);
-  return `<button class="peg" data-id="${esc(it.id)}" aria-label="${esc(it.name)}" style="--h:${rowH || (c.hang ? c.h : Math.round(h))}px;--gw:${w.toFixed(0)}px;--gh:${h.toFixed(0)}px;--hw:${front.toFixed(0)}px"><span class="sw ${c.hang || ''}">${c.hang ? hanger(c.hang, hangOf(it)) : ''}<canvas class="sh" width="44" height="44"></canvas><img src="${src(it)}" alt="" draggable="false">${c.hang ? '<canvas hidden></canvas>' : ''}</span><span class="nm">${esc(it.name)}</span></button>`;
+  return `<button class="peg${it.wish ? ' wish' : ''}" data-id="${esc(it.id)}" aria-label="${esc(it.name)}${it.wish ? ', on the wishlist' : ''}" style="--h:${rowH || (c.hang ? c.h : Math.round(h))}px;--gw:${w.toFixed(0)}px;--gh:${h.toFixed(0)}px;--hw:${front.toFixed(0)}px"><span class="sw ${c.hang || ''}">${c.hang ? hanger(c.hang, hangOf(it, sec)) : ''}<canvas class="sh" width="44" height="44"></canvas><img src="${src(it)}" alt="" draggable="false">${c.hang ? '<canvas hidden></canvas>' : ''}${it.wish ? HEART : ''}</span><span class="nm">${esc(it.name)}</span></button>`;
 };
 const filtered = () => !!(q || col || stale || fSeason || fOcc);
 const unfilter = () => { q = col = fSeason = fOcc = ''; stale = false; $('q').value = ''; $('stale').setAttribute('aria-pressed', false); drawDots(); };
-const drawCats = () => $('cats').innerHTML = [['', 'Everything'], ...CATS.filter(c => items.some(i => i.cat === c.id)).map(c => [c.id, c.name])].map(([id, n]) => `<button data-cat="${id}" aria-pressed="${only === id}">${n}</button>`).join('');
+const seenIn = i => !i.wish || look0.wishShow;
+const drawCats = () => $('cats').innerHTML = [['', 'Everything'], ...sections.map(s => [s.id, esc(s.name)]), ...CATS.filter(c => items.some(i => i.cat === c.id && seenIn(i))).map(c => [c.id, c.name]), ...(look0.wishShow ? [['wish', 'Wishlist']] : []), ['+', 'New section']].map(([id, n]) => `<button data-cat="${id}" aria-pressed="${only === id}">${n}</button>`).join('');
+const PEN = '<svg viewBox="0 0 24 24"><path d="M4 7h10M4 12h7M4 17h6M14 18l.6-3L20 9.500l2 2L16.800 17Z"/></svg>', BRUSH = '<svg viewBox="0 0 24 24"><path d="M4 20c4 0 5-2 5-4a2.500 2.500 0 0 0-5 0c0 2-1 3-1 3M9 14L19 4l2 2-10 10"/></svg>';
 const drawCloset = () => {
-  if (only && !items.some(i => i.cat === only)) only = '';
-  drawCats(); shown = [];
-  const live = items.filter(match), wide = Math.min(innerWidth, 1100), filtering = filtered(); let html = '';
-  for (const c of CATS) {
-    if (only && only !== c.id) continue;
-    const list = live.filter(i => i.cat === c.id); if (!list.length) continue; shown.push(...list.map(i => i.id));
-    const kind = c.hang ? '' : ' shelf', plank = c.hang ? '' : '<div class="plank"></div>';
-    const head = `<h2><button data-cat="${only ? '' : c.id}">${c.name} <span>${list.length}</span></button><button class="fit" data-style="${c.hang ? c.id : 'shelf'}" aria-label="${c.hang ? `Hanger and bar style for ${c.name}` : 'Shelf colour'}"><svg viewBox="0 0 24 24"><path d="M4 20c4 0 5-2 5-4a2.500 2.500 0 0 0-5 0c0 2-1 3-1 3M9 14L19 4l2 2-10 10"/></svg></button></h2>`;
-    if (only || filtering) {
-      const n = Math.max(3, Math.floor(wide / 170)), cell = (wide - 24) / n - 8;
-      for (let k = 0; k < list.length; k += n) { const rowH = c.hang ? Math.round(Math.max(...list.slice(k, k + n).map(i => Math.min(c.h * 1.06, cell / (i.ratio || 1))))) : 0; html += `<section data-rail="${c.id}" class="rail grid${kind}${k ? '' : ' named'}" style="--n:${n}">${k ? '' : head}${c.hang ? bar(barOf(c.id)) : ''}<div class="scroll">${list.slice(k, k + n).map(i => peg(i, c, cell, rowH)).join('')}</div>${plank}</section>`; }
-    } else html += `<section data-rail="${c.id}" class="rail${kind}">${head}${c.hang ? bar(barOf(c.id)) : ''}<div class="scroll" tabindex="-1">${list.map(i => peg(i, c, c.hang ? 168 : 150)).join('')}</div>${plank}</section>`;
+  const sec = secOf(only), wishing = only === 'wish' && look0.wishShow; if (only && !sec && !wishing && !items.some(i => i.cat === only && seenIn(i))) only = '';
+  drawCats(); shown = []; $('group').hidden = !!only || filtered() || !sections.length; $('group').innerHTML = chips([['type', 'By type'], ['sec', 'My sections']], k => look0.group === k);
+  const live = items.filter(match), wide = Math.min(innerWidth, 1100), filtering = filtered(), types = l => CATS.map(c => ({ id: c.id, name: c.name, list: l.filter(i => i.cat === c.id) })).filter(g => g.list.length); let html = '';
+  let groups = sec ? [{ id: sec.id, name: sec.name, sec, list: live.filter(i => inSec(sec, i)) }] : wishing ? types(live.filter(i => i.wish)) : types(only ? live.filter(i => i.cat === only) : live);
+  if (!only && !filtering && sections.length && look0.group === 'sec') { const rest = live.filter(i => !sections.some(s => inSec(s, i))); groups = [...sections.map(s => ({ id: s.id, name: s.name, sec: s, list: live.filter(i => inSec(s, i)) })), ...(rest.length ? [{ id: 'rest', name: 'Everything else', list: rest }] : [])]; }
+  for (const g of groups) {
+    const hung = g.list.filter(i => cat(i.cat).hang), flat = g.list.filter(i => !cat(i.cat).hang), sid = g.sec?.id; shown.push(...[...hung, ...flat].map(i => i.id));
+    const tool = (d, label, art) => `<button class="fit" ${d} aria-label="${esc(label)}">${art}</button>`, inner = `${esc(g.name)} <span>${g.list.length}</span>`;
+    const head = `<h2>${g.id === 'rest' ? `<b>${inner}</b>` : `<button data-cat="${only ? '' : g.id}">${inner}</button>`}<i class="tools">${g.sec ? tool(`data-sec="${sid}"`, `Edit ${g.name}`, PEN) : ''}${wishing || g.id === 'rest' ? '' : tool(`data-style="${hung.length ? g.id : 'shelf'}"`, hung.length ? `Hanger and bar style for ${g.name}` : 'Shelf colour', BRUSH)}</i></h2>`;
+    if (!g.list.length) { html += `<section class="rail">${head}<p class="bare">${filtering ? 'Nothing here matches.' : 'Nothing here yet.'}${filtering ? '' : ` <button data-sec="${sid}">Choose pieces</button>`}</p></section>`; continue; }
+    [hung, flat].filter(l => l.length).forEach((list, part) => {
+      const hang = list === hung, kind = hang ? '' : ' shelf', plank = hang ? '' : '<div class="plank"></div>', rod = hang ? bar(barOf(g.id)) : '', tall = Math.max(...list.map(i => cat(i.cat).h));
+      if (only || filtering) {
+        const n = Math.max(3, Math.floor(wide / 170)), cell = (wide - 24) / n - 8;
+        for (let k = 0; k < list.length; k += n) { const row = list.slice(k, k + n), named = !k && !part, rowH = hang ? Math.round(Math.max(...row.map(i => Math.min(cat(i.cat).h * 1.06, cell / (i.ratio || 1))))) : 0; html += `<section data-rail="${g.id}" class="rail grid${kind}${named ? ' named' : ''}" style="--n:${n}">${named ? head : ''}${rod}<div class="scroll">${row.map(i => peg(i, cat(i.cat), cell, rowH, sid)).join('')}</div>${plank}</section>`; }
+      } else html += `<section data-rail="${g.id}" class="rail${kind}">${part ? '' : head}${rod}<div class="scroll" tabindex="-1">${list.map(i => peg(i, cat(i.cat), hang ? 168 : 150, hang ? tall : 0, sid)).join('')}</div>${plank}</section>`;
+    });
   }
-  if (!live.length) html = items.length ? `<div class="empty"><h2>Nothing matches</h2><p>Try another colour or word.</p><button id="unfilter">Show everything</button></div>` : `<div class="empty"><h2>An empty rail</h2><p>Photograph the first piece and hang it up.</p><button class="main" id="noteAdd">Add clothes</button></div>`;
-  if (live.length && !only && items.some(i => i.sample)) html += `<div class="note"><span>${items.every(i => i.sample) ? 'These are sample clothes, here so you can play.' : 'Some of these are sample clothes.'}</span><button id="noteAdd">Add your own</button></div>`;
+  shown = [...new Set(shown)]; const have = items.some(seenIn);
+  if (!html) html = wishing && !filtering ? '<div class="empty"><h2>Nothing on the wishlist yet</h2><p>Take a photo in a shop, or save a screenshot of something you like, and hang it here.</p><button class="main" id="noteAdd">Add to the wishlist</button></div>' : have ? '<div class="empty"><h2>Nothing matches</h2><p>Try another colour or word.</p><button id="unfilter">Show everything</button></div>' : '<div class="empty"><h2>An empty rail</h2><p>Photograph the first piece and hang it up.</p><button class="main" id="noteAdd">Add clothes</button></div>';
+  else if (!only && items.some(i => i.sample)) html += `<div class="note"><span>${items.every(i => i.sample) ? 'These are sample clothes, here so you can play.' : 'Some of these are sample clothes.'}</span><button id="noteAdd">Add your own</button></div>`;
   $('rails').innerHTML = html; $('rails').querySelectorAll('.peg').forEach(shade); rig();
 };
 
@@ -127,7 +136,7 @@ const flap = (cv, img, on) => { if (cv.hidden === on) { cv.hidden = !on; img.sty
 const seen = 'IntersectionObserver' in window ? new IntersectionObserver(l => l.forEach(e => { e.target.near = e.isIntersecting; if (e.isIntersecting) wake(); }), { rootMargin: '40px' }) : null;
 let rigs = [], raf = 0, last = 0, bank = 0;
 const rig = () => {
-  seen?.disconnect(); rigs = [...document.querySelectorAll('.rail')].map((el, ri) => {
+  seen?.disconnect(); rigs = [...document.querySelectorAll('.rail')].filter(el => el.querySelector('.scroll')).map((el, ri) => {
     const sc = el.querySelector('.scroll'), grid = el.classList.contains('grid'), shelf = el.classList.contains('shelf');
     const r = { sc, grid, shelf, x: 0, vel: 0, pegs: [...sc.children].map((p, i) => ({ p, i, el: p.firstElementChild, img: p.querySelector('img'), cv: p.querySelector('canvas:not(.sh)'), e: 0, s: i * 1.7 + ri, a: calm ? 0 : (i % 2 ? 1 : -1) * (shelf ? 1.5 : 7 + (i * 5 + ri * 3) % 6), v: 0, k: .85 + ((i * 37 + ri * 11) % 10) / 30 })) };
     if (!grid && !shelf) sc.scrollLeft = 78 * Math.min(2, Math.floor((r.pegs.length - 1) / 2));
@@ -179,14 +188,14 @@ addEventListener('pointermove', e => { if (!mouse) return; if (Math.abs(e.client
 addEventListener('pointerup', () => mouse = null);
 $('rails').addEventListener('pointerover', e => { const p = e.target.closest('.peg'); if (p && e.pointerType === 'mouse' && !p.contains(e.relatedTarget)) nudge(p); });
 $('rails').onclick = e => {
-  const st = e.target.closest('[data-style]'); if (st) return openFit(st.dataset.style);
+  const st = e.target.closest('[data-style]'); if (st) return openFit(st.dataset.style); const se = e.target.closest('[data-sec]'); if (se) return editSection(se.dataset.sec);
   const p = e.target.closest('.peg'), c = e.target.closest('[data-cat]');
   if (p) { if (!dragged) openDetail(p.dataset.id, p.querySelector('img')); }
   else if (c) { only = c.dataset.cat; drawCloset(); scrollTo(0, 0); }
   else if (e.target.id === 'noteAdd') openEditor();
   else if (e.target.id === 'unfilter') { unfilter(); drawCloset(); }
 };
-$('cats').onclick = e => { const b = e.target.closest('button'); if (b) { only = b.dataset.cat; drawCloset(); $('cats').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); } };
+$('cats').onclick = e => { const b = e.target.closest('button'); if (b?.dataset.cat === '+') return guard(async () => { const s = await newSection(); if (s) { drawCloset(); editSection(s.id); } })(); if (b) { only = b.dataset.cat; drawCloset(); $('cats').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); } };
 const dot = (n, h, on) => `<button class="dot" data-col="${n}" aria-label="${n}" aria-pressed="${on}"><i style="--c:${h}"></i></button>`;
 const drawDots = () => { $('fTags').innerHTML = chips(SEASONS, k => fSeason === k) + chips(OCCS, k => fOcc === k); $('dots').innerHTML = COLS.filter(c => items.some(i => i.color === c[0])).map(c => dot(...c, col === c[0])).join(''); };
 $('fTags').onclick = e => { const k = e.target.closest('button')?.dataset.k, l = $('fTags').scrollLeft; if (!k) return; if (SEASONS.some(s => s[0] === k)) fSeason = fSeason === k ? '' : k; else fOcc = fOcc === k ? '' : k; drawDots(); $('fTags').scrollLeft = l; drawCloset(); };
@@ -214,8 +223,8 @@ const drawDetail = () => {
   const it = byId(cur), c = cat(it.cat), at = shown.indexOf(cur), bk = src(it, 'back');
   $('spin').className = c.hang ? '' : 'flat'; $('dHang').hidden = !c.hang;
   $('spin').innerHTML = `${c.hang ? hanger(c.hang, hangOf(it)) : ''}<div class="face"><img src="${src(it)}" alt="${esc(it.name)}, front"><canvas hidden></canvas></div><div class="face b${bk ? '' : ' m'}"><img src="${bk || src(it)}" alt=""><canvas hidden></canvas></div>`;
-  $('dName').textContent = it.name; $('dSub').textContent = [it.brand, it.size && `size ${it.size}`, it.color, it.note].filter(Boolean).join(', ');
-  $('tag').firstElementChild.textContent = wornText(it.worn); $('dAdd').textContent = has(fit, cur) ? 'Take out of outfit' : 'Add to outfit';
+  $('dName').textContent = it.name; $('dSub').textContent = [it.wish && it.price, it.wish && !/^https?:/i.test(it.shop || '') && it.shop, it.brand, it.size && `size ${it.size}`, it.color, it.note].filter(Boolean).join(', ');
+  $('dShop').hidden = !(it.wish && /^https?:\/\//i.test(it.shop || '')); $('dShop').href = $('dShop').hidden ? '#' : it.shop; $('dWore').hidden = !!it.wish; $('dBuy').hidden = !it.wish; $('tag').firstElementChild.textContent = it.wish ? 'On the wishlist' : wornText(it.worn); $('dAdd').textContent = has(fit, cur) ? 'Take out of outfit' : 'Add to outfit';
   $('dWore').textContent = it.worn?.includes(today()) ? 'Worn today (undo)' : 'Wore it today';
   $('dPos').textContent = `${at + 1} of ${shown.length}`; document.querySelector('.step').hidden = shown.length < 2;
 };
@@ -234,11 +243,14 @@ $('detail').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') step(-
   const up = () => { if (!p) return; const tap = Math.abs(p.x - p.x0) < 6; S.hold = false; S.to = tap ? (Math.round(S.y / 180) + 1) * 180 : Math.round((S.y + p.v * 9) / 180) * 180; S.v = tap ? 0 : p.v * .8; if (tap) S.zv += .9; if (tap || Math.abs(p.v) > 5) sound('turn', tap ? 1 : lim(Math.abs(p.v) / 18, .4, 1)); p = null; spinGo(); };
   t.onpointerup = t.onpointercancel = up; }
 $('dWore').onclick = guard(async () => { const it = byId(cur), d = today(); it.worn = it.worn?.includes(d) ? it.worn.filter(x => x !== d) : [...(it.worn || []), d].sort(); await put('items', it); drawDetail(); });
+$('dSec').onclick = () => pieceSections(byId(cur));
+$('dBuy').onclick = guard(async () => { const it = byId(cur); delete it.wish; it.made = Date.now(); it.worn = []; await put('items', it); items.sort((a, b) => (b.made || 0) - (a.made || 0)); sound('done'); toast(`${it.name} is in your closet now`); drawDetail(); if (view === 'closet') drawCloset(); });
 $('dHang').onclick = () => openFit('piece');
 $('dEdit').onclick = () => { const id = cur; $('detail').close(); openEditor(byId(id)); };
 $('dAdd').onclick = guard(async () => {
   const it = byId(cur), was = has(fit, cur), img = $('spin').querySelector('.face img').getBoundingClientRect();
   if (was) { sound('off'); takeOff(cur); await saveFit(); drawDetail(); return; }
+  if (it.wish && !look0.wishFit) { if (!await ask('Use wishlist clothes in outfits?', 'You can turn this off again in settings.', null, 'Use them')) return; look0.wishFit = true; picks = null; await kv('style', look0); }
   wear(it); await saveFit(false); $('detail').close(); await fly(src(it), img); drawCount(); toast(`${it.name} is in your outfit`);
 });
 const fly = (url, a) => {
@@ -251,16 +263,20 @@ const fly = (url, a) => {
 /* ---------- add and edit ---------- */
 let E = null; // { it, queue, total, base: photo canvas, res: cutout canvas, taps, front, back }
 const openEditor = it => {
-  E = { it, queue: [], total: 0, taps: [], cat: it?.cat || only || 'top', color: it?.color || '', seasons: [...(it?.seasons || [])], occ: [...(it?.occ || [])], tilt: 0, front: it?.front, back: it?.back };
+  E = { it, queue: [], total: 0, taps: [], wish: it ? !!it.wish : only === 'wish', secs: sections.filter(s => it ? inSec(s, it) : s.id === only).map(s => s.id), cat: it?.cat || (CATS.some(c => c.id === only) ? only : 'top'), color: it?.color || '', seasons: [...(it?.seasons || [])], occ: [...(it?.occ || [])], tilt: 0, front: it?.front, back: it?.back };
   $('eTitle').textContent = it ? 'Edit' : 'Add clothes'; $('pick').hidden = !!it; $('edit').hidden = !it; $('eSave').hidden = !it; $('eDel').hidden = !it; $('files').value = '';
   if (it) { $('eName').value = it.name; $('eNote').value = it.note || ''; $('eBrand').value = it.brand || ''; $('eSize').value = it.size || ''; $('cutTools').hidden = true; $('cutMsg').textContent = ''; showStill(src(it)); drawForm(); $('fixPhoto').hidden = false; } else $('fixPhoto').hidden = true;
-  $('editor').showModal();
+  if (it) { $('ePrice').value = it.price || ''; $('eShop').value = it.shop || ''; } drawOwn(); $('editor').showModal();
 };
+const drawOwn = () => { $('eOwn').innerHTML = chips([['', 'In my closet'], ['wish', 'On my wishlist']], k => (E.wish ? 'wish' : '') === k); $('eWish').hidden = !E.wish; $('ownTips').hidden = E.wish; $('wishTips').hidden = !E.wish; };
+$('eOwn').onclick = e => { const b = e.target.closest('button'); if (b) { E.wish = !!b.dataset.k; drawOwn(); } };
+$('eSecs').onclick = e => { const k = e.target.closest('button')?.dataset.k; if (k) { E.secs = E.secs.includes(k) ? E.secs.filter(x => x !== k) : [...E.secs, k]; drawForm(); } };
 const showStill = async u => { const i = new Image(); i.src = u; await i.decode().catch(() => {}); const c = $('cut'); c.width = i.naturalWidth || 1; c.height = i.naturalHeight || 1; c.getContext('2d').drawImage(i, 0, 0); };
 const drawForm = () => {
   $('eCats').innerHTML = CATS.map(c => `<button type="button" data-cat="${c.id}" aria-pressed="${E.cat === c.id}">${c.name}</button>`).join('');
   $('eCols').innerHTML = COLS.map(c => dot(...c, E.color === c[0])).join('');
   $('eSeasons').innerHTML = chips(SEASONS, k => E.seasons.includes(k)); $('eOccs').innerHTML = chips(OCCS, k => E.occ.includes(k));
+  $('eSecRow').hidden = !sections.length; $('eSecs').innerHTML = chips(sections.map(s => [s.id, esc(s.name)]), k => E.secs.includes(k));
   $('backTxt').textContent = E.back ? 'Replace photo of the back' : 'Add photo of the back'; $('eTitle').textContent = E.it ? 'Edit' : E.total > 1 ? `Photo ${E.total - E.queue.length} of ${E.total}` : 'Add clothes';
   $('eSave').textContent = E.queue.length ? 'Next' : 'Save';
 };
@@ -284,11 +300,11 @@ const findClothes = async () => {
   finally { mine.busy = false; if (E === mine) { $('cutWrap').classList.remove('busy'); $('eSave').disabled = false; } }
 };
 const loadPhoto = async blob => {
-  const c = await Cutout.load(blob); E.base = c; E.taps = []; E.tilt = 0; $('cutTilt').value = 0; $('fixPhoto').hidden = true; const ready = Cutout.hasAlpha(c); $('cutOn').setAttribute('aria-pressed', !ready); $('cutAmt').value = 22; $('cutTools').hidden = false; E.mask = null; if (!ready) await findClothes(); recut();
+  const c = await Cutout.load(blob); E.base = E.photo = c; E.parts = null; framing(false); E.taps = []; E.tilt = 0; $('cutTilt').value = 0; $('fixPhoto').hidden = true; const ready = Cutout.hasAlpha(c); $('cutOn').setAttribute('aria-pressed', !ready); $('cutAmt').value = 22; $('cutTools').hidden = false; E.mask = null; if (!ready) await findClothes(); recut(); drawParts();
   if (ready) $('cutMsg').textContent = 'This one is already cut out.'; return c;
 };
 const nextPhoto = async () => {
-  const f = E.queue.shift(); $('pick').hidden = true; $('edit').hidden = false; $('eSave').hidden = false; E.back = null; for (const f of ['eName', 'eNote', 'eBrand', 'eSize']) $(f).value = '';
+  const f = E.queue.shift(); $('pick').hidden = true; $('edit').hidden = false; $('eSave').hidden = false; E.back = null; for (const f of ['eName', 'eNote', 'eBrand', 'eSize', 'ePrice', 'eShop']) $(f).value = '';
   try { await loadPhoto(f); } catch (e) { if (!$('editor').open) return; console.error(e); toast('That photo could not be opened'); if (E.queue.length) return nextPhoto(); $('editor').close(); return; }
   E.color = Cutout.colour(E.res, COLS); E.seasons = []; E.occ = []; drawForm(); $('editor').scrollTop = 0;
 };
@@ -302,8 +318,28 @@ addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; 
 $('cutOn').onclick = e => { e.target.setAttribute('aria-pressed', e.target.getAttribute('aria-pressed') !== 'true'); recut(); };
 $('cutAmt').onchange = recut; $('cutTilt').onchange = e => { E.tilt = +e.target.value; recut(); }; $('cutLight').onclick = e => { e.target.setAttribute('aria-pressed', e.target.getAttribute('aria-pressed') !== 'true'); recut(); };
 $('fixPhoto').onclick = guard(async () => { await loadPhoto(await (await fetch(src(E.it))).blob()); E.newFront = true; }); $('cutUndo').onclick = () => { E.taps.pop(); recut(); };
-$('cutTurn').onclick = () => { const h = E.base.height; E.base = Cutout.turn(E.base); E.taps = E.taps.map(([x, y, b]) => [h - 1 - y, x, b]); if (E.mask) { const w = E.base.height, o = new Float32Array(E.mask.length); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o[x * h + h - 1 - y] = E.mask[y * w + x]; E.mask = o; } recut(); };
-$('cut').onclick = e => { if ($('cutTools').hidden || $('cutOn').getAttribute('aria-pressed') !== 'true') return; const c = $('cut'), r = c.getBoundingClientRect(); const x = (e.clientX - r.x) / r.width * c.width, y = (e.clientY - r.y) / r.height * c.height; if (E.busy) return; const [u, v] = E.tilt ? Cutout.untilt(E.base, E.tilt, x, y) : [x, y]; if (u < 0 || v < 0 || u >= E.base.width || v >= E.base.height) return; E.taps.push([u, v, E.gone(u, v)]); recut(); };
+$('cutTurn').onclick = () => { E.parts = null; drawParts(); const h = E.base.height; E.base = Cutout.turn(E.base); E.taps = E.taps.map(([x, y, b]) => [h - 1 - y, x, b]); if (E.mask) { const w = E.base.height, o = new Float32Array(E.mask.length); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o[x * h + h - 1 - y] = E.mask[y * w + x]; E.mask = o; } recut(); };
+$('cut').onclick = e => { if (E.framing || $('cutTools').hidden || $('cutOn').getAttribute('aria-pressed') !== 'true') return; const c = $('cut'), r = c.getBoundingClientRect(); const x = (e.clientX - r.x) / r.width * c.width, y = (e.clientY - r.y) / r.height * c.height; if (E.busy) return; const [u, v] = E.tilt ? Cutout.untilt(E.base, E.tilt, x, y) : [x, y]; if (u < 0 || v < 0 || u >= E.base.width || v >= E.base.height) return; E.taps.push([u, v, E.gone(u, v)]); recut(); };
+// For screenshots and shop photos: drag a box round one piece, or lift the clothes off someone wearing them.
+const PARTS = { top: 'Top', bottom: 'Bottom', dress: 'Dress' };
+const drawParts = () => { $('cutParts').hidden = !E.parts; $('cutParts').innerHTML = E.parts ? chips(E.parts.map(p => [p.cat, PARTS[p.cat]]), k => E.part?.cat === k) : ''; $('cutFrame').textContent = E.base !== E.photo ? 'Whole photo' : 'Pick one piece'; };
+const framing = on => { E.framing = on; $('cutWrap').classList.toggle('framing', on); $('frame').hidden = true; };
+const usePart = p => { E.part = p; E.mask = p.mask; E.taps = []; E.cat = p.cat; $('cutOn').setAttribute('aria-pressed', true); recut(); E.color = Cutout.colour(E.res, COLS); drawForm(); drawParts(); };
+const reframe = async c => { E.base = c; E.taps = []; E.tilt = 0; $('cutTilt').value = 0; E.parts = E.part = E.mask = null; framing(false); drawParts(); await findClothes(); recut(); E.color = Cutout.colour(E.res, COLS); drawForm(); drawParts(); };
+$('cutFrame').onclick = guard(async () => { if (E.busy) return; if (E.framing) { framing(false); return recut(); } if (E.base !== E.photo) return reframe(E.photo); framing(true); const c = $('cut'); c.width = E.base.width; c.height = E.base.height; c.getContext('2d').drawImage(E.base, 0, 0); $('cutMsg').textContent = 'Drag a box around the piece you want.'; });
+{ let a = null; const c = $('cut'), box = e => { const r = c.getBoundingClientRect(), x = lim(e.clientX, r.left, r.right), y = lim(e.clientY, r.top, r.bottom); return { r, x: Math.min(a.x, x), y: Math.min(a.y, y), w: Math.abs(x - a.x), h: Math.abs(y - a.y) }; };
+  c.onpointerdown = e => { if (!E.framing) return; e.preventDefault(); a = { x: e.clientX, y: e.clientY }; c.setPointerCapture(e.pointerId); };
+  c.onpointermove = e => { if (!a) return; const b = box(e), o = $('cutWrap').getBoundingClientRect(), f = $('frame'); f.hidden = false; f.style.cssText = `left:${b.x - o.left}px;top:${b.y - o.top}px;width:${b.w}px;height:${b.h}px`; };
+  c.onpointercancel = () => { a = null; $('frame').hidden = true; };
+  c.onpointerup = guard(async e => { if (!a) return; const b = box(e); a = null; if (b.w < 24 || b.h < 24) { $('frame').hidden = true; return; } const k = E.base.width / b.r.width, n = document.createElement('canvas'); n.width = Math.round(b.w * k); n.height = Math.round(b.h * k); n.getContext('2d', { willReadFrequently: true }).drawImage(E.base, -(b.x - b.r.left) * k, -(b.y - b.r.top) * k); await reframe(n); }); }
+$('cutWorn').onclick = guard(async () => {
+  if (E.busy) return; const mine = E; framing(false); recut(); mine.busy = true; $('cutWrap').classList.add('busy'); $('eSave').disabled = true; const say = t => { if (E === mine) $('cutMsg').textContent = t; }; say('Finding the clothes. This can take a while…'); let parts = null;
+  try { parts = await Cutout.worn(E.base, E.mask, p => say(p < 1 ? `Getting this tool ready, ${Math.round(p * 100)}%. This happens once.` : 'Finding the clothes. This can take a while…')); } catch (e) { if (E !== mine) return; console.warn('worn model', e); }
+  finally { mine.busy = false; if (E === mine) { $('cutWrap').classList.remove('busy'); $('eSave').disabled = false; } }
+  if (E !== mine) return; if (!parts?.length) { recut(); $('cutMsg').textContent = parts ? 'No worn clothes found. Try Pick one piece first.' : 'That tool could not start. Check the connection and try again.'; return; }
+  E.parts = parts; usePart(parts[0]); sound('ready'); $('cutMsg').textContent = parts.length > 1 ? 'Choose which piece to keep. The others can be added after.' : 'Tap any leftover bit to remove it, or a missing part to bring it back.';
+});
+$('cutParts').onclick = e => { const p = E.parts?.find(p => p.cat === e.target.closest('button')?.dataset.k); if (p && !E.busy) usePart(p); };
 $('eCats').onclick = e => { const b = e.target.closest('button'); if (b) { E.cat = b.dataset.cat; drawForm(); } };
 $('eSeasons').onclick = $('eOccs').onclick = e => { const b = e.target.closest('button'); if (!b) return; const key = b.parentNode.id === 'eOccs' ? 'occ' : 'seasons', k = b.dataset.k; E[key] = E[key].includes(k) ? E[key].filter(x => x !== k) : [...E[key], k]; drawForm(); };
 $('eCols').onclick = e => { const b = e.target.closest('button'); if (b) { E.color = b.dataset.col; drawForm(); } };
@@ -314,25 +350,29 @@ $('eSave').onclick = guard(async () => {
   try {
     const old = E.it, it = old ? { ...old } : { id: uid(), worn: [], made: Date.now() };
     if (!old || E.newFront) { const t = Cutout.trim(E.res); it.front = await Cutout.blob(t); it.ratio = t.width / t.height; if (old) { delete it.sample; delete it.who; if (E.back === old.back && typeof E.back === 'string') E.back = null; } }
-    it.back = E.back || null; it.cat = E.cat; it.color = E.color || 'White'; it.seasons = E.seasons; it.occ = E.occ; if (!old || E.newFront || old.cat !== it.cat) it.waist = await waistOf(it); it.note = $('eNote').value.trim(); it.brand = $('eBrand').value.trim(); it.size = $('eSize').value.trim(); it.name = $('eName').value.trim() || `${it.color} ${it.cat === 'shoes' ? 'shoes' : cat(it.cat).one}`;
+    it.back = E.back || null; it.cat = E.cat; it.color = E.color || 'White'; it.seasons = E.seasons; it.occ = E.occ; if (!old || E.newFront || old.cat !== it.cat) it.waist = await waistOf(it); it.note = $('eNote').value.trim(); it.brand = $('eBrand').value.trim(); it.size = $('eSize').value.trim(); if (E.wish) { it.wish = true; it.price = $('ePrice').value.trim(); it.shop = $('eShop').value.trim(); } else delete it.wish; it.name = $('eName').value.trim() || `${it.color} ${it.cat === 'shoes' ? 'shoes' : cat(it.cat).one}`;
     await put('items', it); if (old) { items[items.indexOf(old)] = it; if (old.cat !== it.cat && has(fit, it.id)) { takeOff(it.id); await saveFit(); } } else items.unshift(it);
-    navigator.storage?.persist?.().catch(() => {}); 
+    navigator.storage?.persist?.().catch(() => {});
+    if (sections.some(s => inSec(s, it) !== E.secs.includes(s.id))) { for (const s of sections) if (inSec(s, it) !== E.secs.includes(s.id)) setSec(s, it, E.secs.includes(s.id)); await saveSections(); }
+    const where = it.wish ? 'wishlist' : 'closet', more = old ? null : E.parts?.find(p => p !== E.part && !p.done); if (E.part) E.part.done = true;
     sound('land');
-    if (E.queue.length) { toast(`${it.name} added to the closet`); await nextPhoto(); } else { $('editor').close(); toast(old ? 'Saved' : `${it.name} added to the closet`); }
-    if (only) only = it.cat; if (view === 'closet') drawCloset(); else show(view);
+    if (more && await ask(`Add the ${PARTS[more.cat].toLowerCase()} from this photo too?`, '', null, 'Add it')) { for (const f of ['eName', 'eNote', 'eBrand', 'eSize', 'ePrice']) $(f).value = ''; E.back = null; usePart(more); $('editor').scrollTop = 0; }
+    else if (E.queue.length) { toast(`${it.name} added to the ${where}`); await nextPhoto(); } else { $('editor').close(); toast(old ? 'Saved' : `${it.name} added to the ${where}`); }
+    if (it.wish && !look0.wishShow) toast('Saved. The wishlist is hidden, and you can show it in settings.'); if (CATS.some(c => c.id === only)) only = it.cat; else if (only === 'wish' && !it.wish) only = ''; if (view === 'closet') drawCloset(); else show(view);
   } finally { b.disabled = false; }
 });
 const drop = async list => {
   const gone = new Set(list.map(i => i.id)); for (const id of gone) await del('items', id); items = items.filter(i => !gone.has(i.id)); fit = without(fit, id => gone.has(id));
   for (const l of [...looks]) { if (!idsOf(l.fit).some(id => gone.has(id))) continue; l.fit = without(l.fit, id => gone.has(id)); if (idsOf(l.fit).length) await put('looks', l); else { await del('looks', l.id); looks = looks.filter(x => x !== l); } }
   let moved = false; for (const [k, p] of Object.entries(plan)) if (idsOf(p.fit).some(id => gone.has(id))) { moved = true; p.fit = without(p.fit, id => gone.has(id)); if (!idsOf(p.fit).length) delete plan[k]; } if (moved) await savePlan();
+  if (sections.some(s => [...s.ids, ...s.out].some(id => gone.has(id)))) { for (const s of sections) { s.ids = s.ids.filter(id => !gone.has(id)); s.out = s.out.filter(id => !gone.has(id)); } await saveSections(); }
   await saveFit(); show(view);
 };
 $('eDel').onclick = guard(async () => { const it = E.it; if (!await ask(`Delete ${it.name}?`, 'It also comes out of any saved looks.', null, 'Delete')) return; $('editor').close(); await drop([it]); toast('Deleted'); });
 
 /* ---------- settings and backup ---------- */
 $('moreBtn').onclick = () => {
-  const own = items.filter(i => !i.sample).length; $('mSamples').hidden = own === items.length; $('mBackup').hidden = framed || !db;
+  const own = items.filter(i => !i.sample && !i.wish).length; $('mSamples').hidden = !items.some(i => i.sample); $('mBackup').hidden = framed || !db;
   $('mInfo').textContent = !db ? 'This browser is not letting the closet save, so changes last only until you close it.' : framed ? `${own} of your own pieces. This is the preview, so treat it as a place to play.` : `${own} of your own pieces, stored only on this device. Save a backup file now and then, in Files or iCloud Drive.`; drawFig(); drawStyle(); $('more').showModal();
 };
 const drawFig = () => { $('figOn').setAttribute('aria-pressed', shape.on); $('figKind').hidden = !shape.on; $('figKind').innerHTML = chips([['auto', 'Match the clothes'], ['w', 'Woman'], ['m', 'Man']], k => shape.kind === k); $('figSet').hidden = !shape.on || shape.kind === 'auto'; const d = dims(shape.kind); $('figSh').value = d.sh; $('figWa').value = d.wa; $('figHi').value = d.hi; };
@@ -346,7 +386,7 @@ let backup = null;
 $('mExport').onclick = guard(async () => {
   const b = $('mExport');
   if (!backup) { b.textContent = 'Packing…'; const out = []; try { for (const i of items) out.push({ ...i, front: i.front instanceof Blob ? await toUrl(i.front) : i.front, back: i.back instanceof Blob ? await toUrl(i.back) : i.back }); } finally { b.textContent = 'Save a backup file'; }
-    backup = new File([JSON.stringify({ app: 'my-closet', v: 1, items: out, looks, fit, plan, trips, shape, style: look0 })], `my-closet-${today()}.json`, { type: 'application/json' }); }
+    backup = new File([JSON.stringify({ app: 'my-closet', v: 1, items: out, looks, fit, plan, trips, sections, shape, style: look0 })], `my-closet-${today()}.json`, { type: 'application/json' }); }
   const f = backup;
   if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) { if (e.name === 'NotAllowedError') { b.textContent = 'Backup ready, tap to save'; return; } if (e.name === 'AbortError') { b.textContent = 'Save a backup file'; return; } throw e; } }
   else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }
@@ -357,9 +397,9 @@ $('mImport').onchange = guard(async e => {
   if (d?.app !== 'my-closet' || !Array.isArray(d.items)) return toast('That is not a closet backup');
   if (!await ask('Restore this backup?', `It has ${d.items.length} pieces and ${d.looks?.length || 0} looks. They join what is already here.`, null, 'Restore')) return;
   const pic = async s => typeof s !== 'string' ? null : /^data:image\/(webp|png|jpeg);base64,/.test(s) ? new Blob([Uint8Array.from(atob(s.split(',')[1]), c => c.charCodeAt(0))], { type: s.slice(5, s.indexOf(';')) }) : /^img\/[a-z-]+\.webp$/.test(s) ? s : null;
-  for (const i of d.items) { const it = { ...i, id: String(i.id), front: await pic(i.front), back: await pic(i.back), worn: Array.isArray(i.worn) ? i.worn : [], ratio: +i.ratio || 1, cat: cat(i.cat).id, who: ['w', 'm'].includes(i.who) ? i.who : undefined, hang: tidyHang(i.hang), waist: +i.waist || undefined, k: +i.k || undefined, dx: +i.dx || undefined, dy: +i.dy || undefined, seasons: [].concat(i.seasons || []).filter(k => SEASONS.some(s => s[0] === k)), occ: [].concat(i.occ || []).filter(k => OCCS.some(s => s[0] === k)) }; if (it.front) await put('items', it); }
+  for (const i of d.items) { const it = { ...i, id: String(i.id), front: await pic(i.front), back: await pic(i.back), worn: Array.isArray(i.worn) ? i.worn : [], ratio: +i.ratio || 1, cat: cat(i.cat).id, who: ['w', 'm'].includes(i.who) ? i.who : undefined, hang: tidyHang(i.hang), wish: i.wish === true || undefined, waist: +i.waist || undefined, k: +i.k || undefined, dx: +i.dx || undefined, dy: +i.dy || undefined, seasons: [].concat(i.seasons || []).filter(k => SEASONS.some(s => s[0] === k)), occ: [].concat(i.occ || []).filter(k => OCCS.some(s => s[0] === k)) }; if (it.front) await put('items', it); }
   for (const l of d.looks || []) if (l?.fit) await put('looks', { ...l, id: String(l.id), fit: tidyFit(l.fit), worn: Array.isArray(l.worn) ? l.worn : [] });
-  await load(); await readPlans(d); if (d.style) look0 = tidyStyle(d.style, look0); if (d.style) { applyStyle(); await kv('style', look0); } for (const k of ['sh', 'wa', 'hi']) { if (+d.shape?.[k]) shape[k] = +d.shape[k]; if (+d.shape?.him?.[k]) shape.him[k] = +d.shape.him[k]; } if (d.shape) { shape.kind = ['auto', 'w', 'm'].includes(d.shape.kind) ? d.shape.kind : 'w'; shape.asked = !!d.shape.asked || shape.kind !== 'auto'; } await kv('shape', shape); await backedUp(); $('more').close(); show('closet'); toast('Backup restored');
+  const mine = tidySections(d.sections); if (mine.length) await kv('sections', [...sections.filter(s => !mine.some(m => m.id === s.id)), ...mine]); await load(); await readPlans(d); if (d.style) look0 = tidyStyle(d.style, look0); if (d.style) { applyStyle(); await kv('style', look0); } for (const k of ['sh', 'wa', 'hi']) { if (+d.shape?.[k]) shape[k] = +d.shape[k]; if (+d.shape?.him?.[k]) shape.him[k] = +d.shape.him[k]; } if (d.shape) { shape.kind = ['auto', 'w', 'm'].includes(d.shape.kind) ? d.shape.kind : 'w'; shape.asked = !!d.shape.asked || shape.kind !== 'auto'; } await kv('shape', shape); await backedUp(); $('more').close(); show('closet'); toast('Backup restored');
 });
 
 const RATIO = /*ratios*/{"backpack":0.5,"blazer":1.019,"blouse":1.037,"bomber":1.055,"boots":1.393,"breton":1.031,"brogues":2.427,"cami":0.538,"cap":1.603,"chinos":0.396,"darkjeans":0.403,"denimjacket":1.076,"hat":2.105,"heels":2.018,"hoodie":1.029,"jeans":0.415,"loafers":2.795,"mini":0.91,"minibag":0.928,"navytee":1.008,"oxford":1.005,"polo":1.007,"puffer":1.117,"runners":2.304,"shorts":0.899,"skirt":0.714,"slip":0.395,"sneakers":2.383,"suit":0.97,"sundress":0.596,"sunnies":3.063,"sweater":1.031,"tee":1.022,"tie":0.182,"tote":0.829,"trench":0.768,"trousers":0.474,"wrap":0.745}/*end*/;

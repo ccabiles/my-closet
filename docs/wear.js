@@ -52,7 +52,7 @@ const board = (f, tag = 'span', bare) => {
     const pic = `<img src="${u}" alt="${tag === 'button' ? '' : esc(it.name)}" draggable="false">`, st = (z, extra = '') => `style="left:${(p.x / BW * 100).toFixed(2)}%;top:${(p.y / BH * 100).toFixed(2)}%;width:${(p.w / BW * 100).toFixed(2)}%;height:${(p.h / BH * 100).toFixed(2)}%;z-index:${z}${extra}"`;
     // Worn open: the two halves swing apart, with the dark inside of the back behind everything.
     if (open) out.push(`<span class="piece lining" ${st(8)} aria-hidden="true"><img src="${u}" alt=""></span>`);
-    out.push(`<${tag} class="piece${open ? ' open' : ''}" data-slot="${s.id}" data-id="${esc(it.id)}" ${st(p.z)} ${tag === 'button' ? `aria-label="Adjust ${esc(it.name)}"` : ''}>${open ? `<i class="ol">${pic}</i>` + ['il', 'ir', 'or'].map(c => `<i class="${c}"><img src="${u}" alt="" draggable="false"></i>`).join('') : pic}</${tag}>`);
+    out.push(`<${tag} class="piece${it.wish ? ' wish' : ''}${open ? ' open' : ''}" data-slot="${s.id}" data-id="${esc(it.id)}" ${st(p.z)} ${tag === 'button' ? `aria-label="Adjust ${esc(it.name)}"` : ''}>${open ? `<i class="ol">${pic}</i>` + ['il', 'ir', 'or'].map(c => `<i class="${c}"><img src="${u}" alt="" draggable="false"></i>`).join('') : pic}${it.wish ? HEART : ''}</${tag}>`);
   });
   return `<div class="board">${shape.on && !bare ? figure(who) : ''}${out.join('')}</div>`;
 };
@@ -62,10 +62,13 @@ const CALMCOL = ['Black', 'White', 'Grey', 'Beige', 'Navy', 'Brown'], KNIT = /ca
 const seasonNow = () => { const m = new Date().getMonth(); return m >= 5 && m <= 8 ? 'warm' : m >= 2 && m <= 10 ? 'mild' : 'cold'; };
 let going = '';
 const SHIRT = /oxford|\b(?<!t-|t |polo |sweat)shirt/i; // tops that take a tie
+// Wishlist pieces only join outfits when that is switched on in settings.
+const usable = own => items.filter(i => !i.wish || look0.wishFit && !own);
 const bothKinds = () => items.some(i => i.who === 'm') && items.some(i => i.who === 'w');
 const lastWorn = i => i.worn?.length ? ago(i.worn[i.worn.length - 1]) : 999;
 // Tries many outfits and keeps the best: right for the weather and occasion, colours that sit together, not worn lately.
-const suggest = ({ temp = seasonNow(), wet = false, occ = going, skip = [], who = '' } = {}) => {
+const suggest = ({ temp = seasonNow(), wet = false, occ = going, skip = [], who = '', own = false } = {}) => {
+  const items = usable(own);
   who = shape.kind === 'w' || shape.kind === 'm' ? shape.kind : who || bothKinds() && (Math.random() < .5 ? 'm' : 'w');
   const okFor = i => !who || !i.who || i.who === who, sort = l => Object.fromEntries(CATS.map(c => [c.id, l.filter(i => i.cat === c.id)])); let by = sort(items.filter(okFor)); if (!by.dress.length && !(by.top.length && by.bottom.length)) by = sort(items);
   const rnd = a => a[Math.random() * a.length | 0], chance = p => Math.random() < p;
@@ -88,7 +91,7 @@ const suggest = ({ temp = seasonNow(), wet = false, occ = going, skip = [], who 
 };
 // In a closet with clothes for both, the next pick is for the other figure.
 const other = f => f?.who && bothKinds() ? f.who === 'm' ? 'w' : 'm' : '';
-const setWorn = async (f, day, on) => { for (const it of idsOf(f).map(byId).filter(Boolean)) { it.worn = on ? [...new Set([...(it.worn || []), day])].sort() : (it.worn || []).filter(x => x !== day); await put('items', it); } };
+const setWorn = async (f, day, on) => { for (const it of idsOf(f).map(byId).filter(i => i && !i.wish)) { it.worn = on ? [...new Set([...(it.worn || []), day])].sort() : (it.worn || []).filter(x => x !== day); await put('items', it); } };
 
 /* ---------- Outfit screen ---------- */
 let slot = 'top', sel = null;
@@ -112,8 +115,8 @@ const drawOutfit = drop => {
     $('tweak').innerHTML = `<button data-t="less">Smaller</button><button data-t="more">Bigger</button>${o}${it.k || it.dx || it.dy ? '<button data-t="reset">Reset</button>' : ''}<button data-t="off">Take off</button><button class="main" data-t="done">Done</button>`; $('tweak').dataset.slot = s; }
   $('going').innerHTML = chips([['', 'Anything'], ...OCCS], k => going === k);
   $('slots').innerHTML = SLOTS.map(c => `<button data-cat="${c.id}" class="${fit[c.id]?.length ? 'has' : ''}" aria-pressed="${slot === c.id}">${c.name}</button>`).join('');
-  const c = SLOTS.find(x => x.id === slot), fits = i => (!going || !i.occ?.length || i.occ.includes(going)), list = items.filter(i => i.cat === (c.from || c.id) && (fits(i) || has(fit, i.id)));
-  $('tray').innerHTML = list.length ? list.map(i => `<button data-id="${esc(i.id)}" aria-label="${esc(i.name)}" aria-pressed="${[].concat(fit[slot] || []).includes(i.id)}"><img src="${src(i)}" alt=""></button>`).join('') : `<p>${items.some(i => i.cat === (c.from || c.id)) ? 'Nothing here is tagged for this. Try Anything.' : 'Nothing here yet. Add some from the Closet.'}</p>`;
+  const c = SLOTS.find(x => x.id === slot), fits = i => (!going || !i.occ?.length || i.occ.includes(going)), list = items.filter(i => i.cat === (c.from || c.id) && (fits(i) && (!i.wish || look0.wishFit) || has(fit, i.id)));
+  $('tray').innerHTML = list.length ? list.map(i => `<button data-id="${esc(i.id)}" aria-label="${esc(i.name)}" aria-pressed="${[].concat(fit[slot] || []).includes(i.id)}"><img src="${src(i)}" alt="">${i.wish ? HEART : ''}</button>`).join('') : `<p>${items.some(i => i.cat === (c.from || c.id)) ? 'Nothing here is tagged for this. Try Anything.' : 'Nothing here yet. Add some from the Closet.'}</p>`;
   $('saveLook').disabled = $('clear').disabled = !any;
 };
 const keepScroll = f => { const a = $('tray').scrollLeft, b = $('slots').scrollLeft, c = $('going').scrollLeft; f(); $('tray').scrollLeft = a; $('slots').scrollLeft = b; $('going').scrollLeft = c; };

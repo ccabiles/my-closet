@@ -2,14 +2,14 @@
 const WALLS = [['sky', 'Sky', '#b4d3ee', '#14233f'], ['cream', 'Cream', '#f1e7d8', '#2b2119'], ['blush', 'Blush', '#f3cfd1', '#351a24'], ['sage', 'Sage', '#c3d3bb', '#1a2a21'], ['lilac', 'Lilac', '#d9cfec', '#261f3a'], ['white', 'White', '#f6f5f2', '#1b1b1e'], ['butter', 'Butter', '#f6dd8d', '#30270f'], ['clay', 'Clay', '#e2a88f', '#38190f']];
 const RAILS = [['brass', 'Brass', '#b98a34', '#d3aa58'], ['wine', 'Wine', '#6a1730', '#a8475f'], ['black', 'Black', '#1d1c20', '#8d8a94'], ['steel', 'Steel', '#7d858f', '#b9c0c9'], ['white', 'White', '#ffffff', '#f1efe9'], ['oak', 'Oak', '#a56d3d', '#c99464'], ['walnut', 'Walnut', '#5d3a22', '#a0714c'], ['rose', 'Rose gold', '#c98a76', '#e0aa98'], ['blush', 'Blush', '#e9b3bd', '#f0c6cd'], ['navy', 'Navy', '#22335f', '#7d92c9'], ['sage', 'Sage', '#7f9877', '#a9c0a0']];
 // rail and hang are colours, barS and hangS are styles. by holds what a single rail does differently.
-let look0 = { wall: 'sky', rail: 'brass', barS: 'round', hang: 'black', hangS: 'wire', shelf: 'oak', by: {}, sound: true };
+let look0 = { wall: 'sky', rail: 'brass', barS: 'round', hang: 'black', hangS: 'wire', shelf: 'oak', by: {}, wishShow: true, wishFit: false, group: 'type', sound: true };
 const isTint = v => RAILS.some(r => r[0] === v), FITKEYS = { rail: isTint, hang: isTint, barS: v => Object.hasOwn(BARS, v), hangS: v => Object.hasOwn(HANGERS, v) };
 const tidyHang = h => { const o = {}; if (FITKEYS.hangS(h?.s)) o.s = h.s; if (isTint(h?.c)) o.c = h.c; return o.s || o.c ? o : undefined; };
 // Reads styles saved by any version. Older ones had one hanger shape, and oak was the default rather than a choice.
 const tidyStyle = (d, now) => {
   const o = { ...now, by: { ...now.by } }, take = (to, from) => { for (const [k, ok] of Object.entries(FITKEYS)) if (ok(from[k])) to[k] = from[k]; return to; };
-  if (WALLS.some(w => w[0] === d.wall)) o.wall = d.wall; if (typeof d.sound === 'boolean') o.sound = d.sound; if (isTint(d.shelf)) o.shelf = d.shelf;
-  if (d.hangS) { take(o, d); o.by = {}; for (const c of CATS) if (c.hang && d.by?.[c.id]) o.by[c.id] = take({}, d.by[c.id]); }
+  if (WALLS.some(w => w[0] === d.wall)) o.wall = d.wall; if (typeof d.sound === 'boolean') o.sound = d.sound; if (isTint(d.shelf)) o.shelf = d.shelf; for (const k of ['wishShow', 'wishFit']) if (typeof d[k] === 'boolean') o[k] = d[k]; if (d.group === 'sec' || d.group === 'type') o.group = d.group;
+  if (d.hangS) { take(o, d); o.by = {}; for (const [k, v] of Object.entries(d.by || {})) if (v && (cat(k).hang || isSec(k))) o.by[k] = take({}, v); }
   else { if (isTint(d.rail)) o.rail = d.rail; if (isTint(d.hang) && d.hang !== 'oak') { o.hang = o.shelf = d.hang; o.hangS = 'wood'; } }
   return o;
 };
@@ -18,24 +18,27 @@ const applyStyle = () => {
   s.setProperty('--wall', `light-dark(${w[2]},${w[3]})`); s.setProperty('--panel', `light-dark(#fff,color-mix(in srgb,${w[3]} 84%,#fff))`); s.setProperty('--shelf', tint(look0.shelf)); document.querySelectorAll('meta[name=theme-color]').forEach((m, i) => m.content = w[2 + i]);
 };
 const swatch = (l, on, k) => l.map(([id, n, a]) => `<button class="dot" data-set="${k}" data-v="${id}" aria-label="${n}" aria-pressed="${on === id}"><i style="--c:${a}"></i></button>`).join('');
-const drawStyle = () => { $('sWall').innerHTML = swatch(WALLS, look0.wall, 'wall'); $('sSound').setAttribute('aria-pressed', look0.sound); };
+const drawStyle = () => { $('sWall').innerHTML = swatch(WALLS, look0.wall, 'wall'); $('sSound').setAttribute('aria-pressed', look0.sound); $('sWish').setAttribute('aria-pressed', look0.wishShow); $('sWishFit').setAttribute('aria-pressed', look0.wishFit); };
+$('sWish').onclick = guard(async () => { look0.wishShow = !look0.wishShow; drawStyle(); await kv('style', look0); if (view === 'closet') drawCloset(); });
+$('sWishFit').onclick = guard(async () => { look0.wishFit = !look0.wishFit; drawStyle(); await kv('style', look0); picks = null; if (!look0.wishFit) { fit = without(fit, id => byId(id)?.wish); sel = null; await saveFit(); } if (view !== 'closet') show(view); });
 $('sWall').onclick = guard(async e => { const b = e.target.closest('button'); if (!b) return; look0.wall = b.dataset.v; applyStyle(); drawStyle(); await kv('style', look0); });
 
 /* ---------- choosing hangers and bars: for everything, one rail, or one piece ---------- */
 // Changes the rails on screen in place, so they keep their scroll position and swing.
 const redress = () => {
   for (const r of document.querySelectorAll('[data-rail]')) { const b = r.querySelector('.bar'); if (b) b.outerHTML = bar(barOf(r.dataset.rail)); }
-  for (const p of document.querySelectorAll('.peg')) { const it = byId(p.dataset.id), h = p.querySelector('.hang'); if (it && h) h.outerHTML = hanger(cat(it.cat).hang, hangOf(it)); }
+  for (const p of document.querySelectorAll('.peg')) { const it = byId(p.dataset.id), h = p.querySelector('.hang'); if (it && h) h.outerHTML = hanger(cat(it.cat).hang, hangOf(it, p.closest('[data-rail]')?.dataset.rail)); }
   if ($('detail').open) { const it = byId(cur), h = $('spin').querySelector('.hang'); if (it && h) h.outerHTML = hanger(cat(it.cat).hang, hangOf(it)); }
 };
 const openFit = scope => {
+  const inSc = i => secOf(scope) ? inSec(secOf(scope), i) && cat(i.cat).hang : i.cat === c;
   const d = $('sheet'), piece = $('detail').open ? byId(cur) : null, hung = CATS.filter(c => c.hang), y = d.open ? d.scrollTop : 0, x = d.open ? $('fitFor')?.scrollLeft || 0 : 0, one = scope === 'piece', all = scope === 'all', shelf = scope === 'shelf', c = one ? piece.cat : scope, kind = cat(c).hang || 'arm';
   const h = one ? hangOf(piece) : all || shelf ? [look0.hangS, look0.hang] : hangOf({ cat: c }), b = all || shelf ? [look0.barS, look0.rail] : barOf(c), own = one ? piece.hang : look0.by[c] && Object.keys(look0.by[c]).length;
-  const pics = one ? [piece] : all ? hung.map(k => items.find(i => i.cat === k.id)).filter(Boolean).slice(0, 4) : items.filter(i => i.cat === c).slice(0, 4), differ = Object.values(look0.by).some(g => Object.keys(g).length) || items.some(i => i.hang), group = cat(c).name.toLowerCase();
+  const pics = one ? [piece] : all ? hung.map(k => items.find(i => i.cat === k.id)).filter(Boolean).slice(0, 4) : items.filter(i => seenIn(i) && inSc(i)).slice(0, 4), differ = Object.values(look0.by).some(g => Object.keys(g).length) || items.some(i => i.hang), group = cat(c).name.toLowerCase();
   $('shTitle').textContent = 'Hangers and bars';
   const opts = (list, on, k, art) => `<div class="opts" role="group" aria-label="${k === 'hangS' ? 'Hanger style' : 'Bar style'}">${list.map(([id, n]) => `<button class="opt" data-set="${k}" data-v="${id}" aria-pressed="${on === id}">${art(id)}<span>${n}</span></button>`).join('')}</div>`;
-  $('shBody').innerHTML = `<div class="row" id="fitFor">${chips([...(piece ? [['piece', 'Just this piece']] : []), ['all', 'Everything'], ...hung.map(k => [k.id, k.name]), ['shelf', 'Shelves']], k => k === scope)}</div>`
-    + (shelf ? `<h3>Shelf colour</h3><div class="wrap">${swatch(RAILS, look0.shelf, 'shelf')}</div>` : `<div class="pv">${bar(b)}${(pics.length ? pics : [null]).map(i => `<span>${hanger(i ? cat(i.cat).hang : kind, i && !one ? hangOf(i) : h)}${i ? `<img src="${src(i)}" alt="" style="aspect-ratio:${i.ratio || 1}">` : ''}</span>`).join('')}</div>
+  $('shBody').innerHTML = `<div class="row" id="fitFor">${chips([...(piece ? [['piece', 'Just this piece']] : []), ['all', 'Everything'], ...sections.map(s => [s.id, esc(s.name)]), ...hung.map(k => [k.id, k.name]), ['shelf', 'Shelves']], k => k === scope)}</div>`
+    + (shelf ? `<h3>Shelf colour</h3><div class="wrap">${swatch(RAILS, look0.shelf, 'shelf')}</div>` : `<div class="pv">${bar(b)}${(pics.length ? pics : [null]).map(i => `<span>${hanger(i ? cat(i.cat).hang : kind, i && !one ? hangOf(i, secOf(scope) && scope) : h)}${i ? `<img src="${src(i)}" alt="" style="aspect-ratio:${i.ratio || 1}">` : ''}</span>`).join('')}</div>
     <h3>Hanger style</h3>${opts(Object.entries(HANGERS).map(([id, v]) => [id, v.name]), h[0], 'hangS', id => hanger(kind, [id, h[1]]))}<h3>Hanger colour</h3><div class="wrap">${swatch(RAILS, h[1], 'hang')}</div>`
     + (one ? '' : `<h3>Bar style</h3>${opts(Object.entries(BARS), b[0], 'barS', id => bar([id, b[1]]))}<h3>Bar colour</h3><div class="wrap">${swatch(RAILS, b[1], 'rail')}</div>`)
     + (all ? differ ? '<button class="wide" data-do="same">Use this on every rail and piece</button><p class="credit">Some rails or pieces have a style of their own.</p>' : '' : own ? `<button class="wide" data-do="clear">${one ? `Match the other ${group}` : 'Match the rest of the closet'}</button>` : ''));

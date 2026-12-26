@@ -34,7 +34,8 @@
       <button class="chip" id="stale" aria-pressed="false">Not worn in 60 days</button>
     </div>
     <nav class="row" id="cats" aria-label="Categories"></nav>
-    <div id="rails"></div>
+    <div class="row seg" id="group" role="group" aria-label="Arrange the closet" hidden></div>
+  <div id="rails"></div>
   </section>
 
   <section id="outfit" class="view" hidden>
@@ -64,21 +65,29 @@
   <div class="top"><button id="dBack">Back to rail</button><button id="dEdit">Edit</button></div>
   <div id="turn"><div id="mover"><div id="spin"></div></div><div id="tag"><span></span></div></div>
   <div class="info">
-    <h2 id="dName"></h2><p id="dSub"></p>
+    <h2 id="dName"></h2><p id="dSub"></p><p id="dShopP"><a id="dShop" target="_blank" rel="noopener noreferrer" hidden>Open the shop page</a></p>
     <button class="main" id="dAdd"></button>
     <button id="dWore"></button>
+    <button id="dBuy">I bought it</button>
     <button id="dHang">Change hanger</button>
+    <button id="dSec">Sections</button>
     <div class="step"><button class="round" id="dPrev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><span id="dPos"></span><button class="round" id="dNext" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
   </div>
 </dialog>
 
 <dialog id="editor" class="sheet" aria-labelledby="eTitle">
   <div class="top"><button id="eCancel">Cancel</button><h2 id="eTitle">Add clothes</h2><button class="main" id="eSave">Save</button></div>
+  <div class="wrap" id="eOwn" role="group" aria-label="Do you own it?"></div>
   <div id="pick">
     <label class="big" for="files">Take or choose photos<input id="files" type="file" accept="image/*" multiple></label>
     <button class="big plain" id="paste" hidden>Paste a cutout</button>
     <h3>The app cuts the clothes out for you</h3>
-    <ol>
+    <ol id="wishTips" hidden>
+      <li>Use a photo from a shop or a screenshot.</li>
+      <li>If there is more than one thing in it, tap Pick one piece and draw a box around the one you want.</li>
+      <li>If someone is wearing it, tap Someone is wearing it.</li>
+    </ol>
+    <ol id="ownTips">
       <li>Take one photo of the front, straight on, with the whole piece in view.</li>
       <li>Lay it flat, off its hanger, with nothing on top of it.</li>
       <li>If a bit is wrong, tap it to fix it.</li>
@@ -86,15 +95,19 @@
     <p>A picture saved from the shop's website works too, and you can pick lots of photos at once. Photos never leave your phone.</p>
   </div>
   <div id="edit" hidden>
-    <div id="cutWrap"><canvas id="cut"></canvas></div>
+    <div id="cutWrap"><canvas id="cut"></canvas><div id="frame" hidden></div></div>
     <p id="cutMsg" role="status"></p>
     <div id="cutTools">
+      <div class="acts"><button id="cutFrame">Pick one piece</button><button id="cutWorn">Someone is wearing it</button></div>
+      <div class="wrap" id="cutParts" role="group" aria-label="Which piece" hidden></div>
       <div class="acts"><button id="cutOn" aria-pressed="true">Remove background</button><button id="cutUndo">Undo tap</button><button id="cutTurn">Rotate</button><button id="cutLight" aria-pressed="true">Match the light</button></div>
       <label for="cutAmt">How much to remove</label><input id="cutAmt" type="range" min="6" max="60" value="22">
       <label for="cutTilt">Straighten</label><input id="cutTilt" type="range" min="-25" max="25" value="0">
     </div>
     <div class="acts" id="photoActs"><button id="fixPhoto" hidden>Adjust photo</button><label class="btn" for="front">Replace photo<input id="front" type="file" accept="image/*"></label><label class="btn" for="back"><span id="backTxt">Add photo of the back</span><input id="back" type="file" accept="image/*"></label></div>
+    <div id="eWish" class="two" hidden><div><label for="eShop">Shop or link</label><input id="eShop" autocomplete="off" maxlength="600"></div><div><label for="ePrice">Price</label><input id="ePrice" autocomplete="off" maxlength="16"></div></div>
     <h3>Where does it go?</h3><div class="wrap" id="eCats" role="group"></div>
+    <div id="eSecRow"><h3>Sections</h3><div class="wrap" id="eSecs" role="group" aria-label="Sections"></div></div>
     <h3>Good for (leave empty for any)</h3><div class="wrap" id="eSeasons" role="group" aria-label="Season"></div><div class="wrap" id="eOccs" role="group" aria-label="Occasion"></div>
     <label for="eName">Name</label><input id="eName" autocomplete="off" maxlength="50">
     <div class="two"><div><label for="eBrand">Brand (optional)</label><input id="eBrand" autocomplete="off" maxlength="40"></div><div><label for="eSize">Size (optional)</label><input id="eSize" autocomplete="off" maxlength="12"></div></div>
@@ -126,6 +139,7 @@
   <p id="mInfo"></p>
   <h3>Wall</h3><div class="wrap" id="sWall" role="group" aria-label="Wall colour"></div>
   <h3>Hangers, bars and shelves</h3><button class="wide" id="sFit">Choose styles</button>
+  <h3>Wishlist</h3><div class="wrap"><button class="chip" id="sWish">Show in the closet</button><button class="chip" id="sWishFit">Use in outfits</button></div>
   <h3>Sound</h3><button class="chip" id="sSound" aria-pressed="true">Sound effects</button>
   <h3>Figure in outfits</h3>
   <button class="chip" id="figOn" aria-pressed="true">Show the figure</button>
@@ -142,6 +156,7 @@
 <script src="app.js"></script>
 <script src="wear.js"></script>
 <script src="today.js"></script>
+<script src="sections.js"></script>
 <script src="style.js"></script>
 <script src="start.js"></script>
 </body>

@@ -1,3 +1,5 @@
 model-0.bin and model-1.bin together are silueta.onnx, a compact U-2-Net from https://github.com/danielgatis/rembg (release v0.0.0).
 U-2-Net: https://github.com/xuebinqin/U-2-Net, Apache License 2.0, http://www.apache.org/licenses/LICENSE-2.0
 ort.js and engine.bin are ONNX Runtime Web, https://github.com/microsoft/onnxruntime, MIT License, Copyright (c) Microsoft Corporation.
+worn-0.bin and worn-1.bin together are u2net_cloth_seg.onnx from the same rembg release, with weights stored as 8-bit numbers.
+It comes from https://github.com/levindabhi/cloth-segmentation, MIT License, Copyright (c) 2021 Levin Dabhi.

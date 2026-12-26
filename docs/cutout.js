@@ -2,21 +2,32 @@
 // around the photo's edges is removed instead.
 const Cutout = {
   // Loads the model once and keeps it until free(). say(fraction) reports the first download.
-  find(src, say = () => {}) {
-    if (!this.w) { this.w = new Worker(new URL('ai/worker.js', document.baseURI), { type: 'module' }); this.jobs = new Map(); this.n = 0;
+  find(src, say) { return this.ask('find', 320, src, say).then(m => this.fit(src, m)); },
+  // Clothes on a person: finds the top, the bottom and the dress separately. mask, from find(), says where the person is.
+  async worn(src, mask, say) {
+    const w = src.width, h = src.height; let x0 = 0, y0 = 0, x1 = w, y1 = h;
+    if (mask) { let a = w, b = h, c = 0, d = 0; for (let i = 0; i < mask.length; i++) if (mask[i] > .5) { const x = i % w, y = i / w | 0; a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); d = Math.max(d, y); } if ((c - a) * (d - b) > w * h * .06) { const p = Math.max(c - a, d - b) * .06; x0 = Math.max(0, a - p | 0); y0 = Math.max(0, b - p | 0); x1 = Math.min(w, c + p | 0); y1 = Math.min(h, d + p | 0); } }
+    const cw = x1 - x0, ch = y1 - y0, crop = document.createElement('canvas'); crop.width = cw; crop.height = ch; crop.getContext('2d', { willReadFrequently: true }).drawImage(src, -x0, -y0);
+    const all = await this.ask('worn', 512, crop, say), n = 512 * 512, parts = [];
+    for (const [k, cat] of ['top', 'bottom', 'dress'].entries()) { const m = all.slice(k * n, k * n + n); let on = 0; for (const v of m) if (v > .5) on++; if (on < n * .015) continue; const f = this.fit(crop, m), o = new Float32Array(w * h); for (let y = 0; y < ch; y++) o.set(f.subarray(y * cw, y * cw + cw), (y + y0) * w + x0); parts.push({ cat, mask: o, share: on / n }); }
+    return parts.filter(p => p.share > Math.max(...parts.map(q => q.share)) * .08).sort((a, b) => b.share - a.share);
+  },
+  ask(kind, size, src, say = () => {}) {
+    if (this.w && this.kind !== kind) this.free(); this.kind = kind;
+    if (!this.w) { this.w = new Worker(new URL('ai/clothes.js', document.baseURI), { type: 'module' }); this.jobs = new Map(); this.n = 0;
       const fail = m => { for (const j of this.jobs.values()) j.no(new Error(m)); this.jobs.clear(); this.w?.terminate(); this.w = null; };
       this.w.onerror = e => fail(e.message || 'worker'); this.w.onmessage = ({ data: d }) => { if (d.progress !== undefined) { for (const j of this.jobs.values()) j.say(d.progress); return; } const j = this.jobs.get(d.id); this.jobs.delete(d.id); if (j) d.error ? j.no(new Error(d.error)) : j.ok(d.mask); }; }
-    const c = document.createElement('canvas'); c.width = c.height = 320; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, 320, 320); x.drawImage(src, 0, 0, 320, 320);
-    const px = x.getImageData(0, 0, 320, 320).data, id = ++this.n;
-    return new Promise((ok, no) => { this.jobs.set(id, { ok, no, say }); this.w.postMessage({ id, px }); }).then(m => this.fit(src, m));
+    const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, size, size); x.drawImage(src, 0, 0, size, size);
+    const px = x.getImageData(0, 0, size, size).data, id = ++this.n;
+    return new Promise((ok, no) => { this.jobs.set(id, { ok, no, say }); this.w.postMessage({ id, px, kind }); });
   },
   free() { this.w?.terminate(); this.w = null; if (this.jobs) { for (const j of this.jobs.values()) j.no(new Error('closed')); this.jobs.clear(); } },
-  // Enlarges the 320 px mask to the photo and snaps its edge to the photo's own edges (a guided filter).
+  // Enlarges the small mask to the photo and snaps its edge to the photo's own edges (a guided filter).
   fit(src, m) {
-    const w = src.width, h = src.height, n = w * h, d = src.getContext('2d').getImageData(0, 0, w, h).data, I = new Float32Array(n), p = new Float32Array(n);
-    for (let y = 0; y < h; y++) { const v = Math.max(0, Math.min(319, (y + .5) * 320 / h - .5)), y0 = v | 0, y1 = Math.min(319, y0 + 1), fy = v - y0;
-      for (let x = 0; x < w; x++) { const u = Math.max(0, Math.min(319, (x + .5) * 320 / w - .5)), x0 = u | 0, x1 = Math.min(319, x0 + 1), fx = u - x0, i = y * w + x;
-        p[i] = (m[y0 * 320 + x0] * (1 - fx) + m[y0 * 320 + x1] * fx) * (1 - fy) + (m[y1 * 320 + x0] * (1 - fx) + m[y1 * 320 + x1] * fx) * fy; I[i] = (.3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2]) / 255; } }
+    const S = Math.sqrt(m.length), w = src.width, h = src.height, n = w * h, d = src.getContext('2d').getImageData(0, 0, w, h).data, I = new Float32Array(n), p = new Float32Array(n);
+    for (let y = 0; y < h; y++) { const v = Math.max(0, Math.min(S - 1, (y + .5) * S / h - .5)), y0 = v | 0, y1 = Math.min(S - 1, y0 + 1), fy = v - y0;
+      for (let x = 0; x < w; x++) { const u = Math.max(0, Math.min(S - 1, (x + .5) * S / w - .5)), x0 = u | 0, x1 = Math.min(S - 1, x0 + 1), fx = u - x0, i = y * w + x;
+        p[i] = (m[y0 * S + x0] * (1 - fx) + m[y0 * S + x1] * fx) * (1 - fy) + (m[y1 * S + x0] * (1 - fx) + m[y1 * S + x1] * fx) * fy; I[i] = (.3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2]) / 255; } }
     const R = Math.max(3, Math.round(Math.max(w, h) / 180)), t = new Float32Array(n);
     const box = a => { const o = new Float32Array(n);
       for (let y = 0; y < h; y++) { let s = 0; const b = y * w; for (let x = -R; x < w; x++) { if (x + R < w) s += a[b + x + R]; if (x - R > 0) s -= a[b + x - R - 1]; if (x >= 0) t[b + x] = s / (Math.min(w - 1, x + R) - Math.max(0, x - R) + 1); } }
@@ -117,11 +128,15 @@ const Cutout = {
     const o = document.createElement('canvas'); o.width = r - l + 1; o.height = b - t + 1; o.getContext('2d', { willReadFrequently: true }).drawImage(c, -l, -t); return o;
   },
   // The most common named colour among the visible pixels.
+  tone(r, g, b) { const a = r - g, c = (r + g) / 2 - b, n = Math.hypot(a, c) || 1, hi = Math.max(r, g, b); return { x: a / n, y: c / n, l: hi / 255, s: (hi - Math.min(r, g, b)) / (hi || 1) }; },
   colour(c, names) {
     const s = document.createElement('canvas'); s.width = s.height = 48; const x = s.getContext('2d'); x.drawImage(c, 0, 0, 48, 48);
     const d = x.getImageData(0, 0, 48, 48).data, n = {};
     for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) {
-      let best, m = 1e9; for (const [k, hex] of names) { const v = parseInt(hex.slice(1), 16), a = d[i] - (v >> 16), b = d[i + 1] - (v >> 8 & 255), e = d[i + 2] - (v & 255), q = 2 * a * a + 4 * b * b + 3 * e * e; if (q < m) { m = q; best = k; } }
+      // Near-grey pixels are black, grey or white by brightness. The rest go to the closest hue, so shadows don't change the answer.
+      const r = d[i], g = d[i + 1], b = d[i + 2], hi = Math.max(r, g, b), lo = Math.min(r, g, b); let best;
+      if (hi < 48 || hi - lo < 16 || (hi - lo) / hi < .13) best = hi < 72 ? 'Black' : hi < 196 ? 'Grey' : 'White';
+      else { const p = this.tone(r, g, b); let m = 1e9; for (const [k, hex] of names) { if (k === 'Black' || k === 'Grey' || k === 'White') continue; const v = parseInt(hex.slice(1), 16), t = this.tone(v >> 16, v >> 8 & 255, v & 255), q = 9 * (1 - p.x * t.x - p.y * t.y) + 2.2 * (p.l - t.l) ** 2 + 1.1 * (p.s - t.s) ** 2; if (q < m) { m = q; best = k; } } }
       n[best] = (n[best] || 0) + 1;
     }
     return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || 'White';

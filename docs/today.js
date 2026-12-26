@@ -80,7 +80,7 @@ const planDay = day => {
 
 /* ---------- trips: outfits for those days, and a packing list made from them ---------- */
 const tripDays = t => Array.from({ length: t.days }, (_, i) => addDays(t.from, i));
-const packList = t => { const ids = [...new Set([...tripDays(t).flatMap(d => idsOf((t.fits || {})[d] || plan[d]?.fit || {})), ...(t.more || [])])].map(byId).filter(Boolean); return [...ids.map(i => ({ k: i.id, name: i.name, it: i, on: !!t.done?.[i.id] })), ...(t.notes || []).map(n => ({ k: 'n:' + n, name: n, on: !!t.done?.['n:' + n] }))]; };
+const packList = t => { const ids = [...new Set([...tripDays(t).flatMap(d => idsOf((t.fits || {})[d] || plan[d]?.fit || {})), ...(t.more || [])])].map(byId).filter(i => i && !i.wish); return [...ids.map(i => ({ k: i.id, name: i.name, it: i, on: !!t.done?.[i.id] })), ...(t.notes || []).map(n => ({ k: 'n:' + n, name: n, on: !!t.done?.['n:' + n] }))]; };
 const saveTrips = () => kv('trips', trips);
 const newTrip = () => {
   const d = $('sheet'); $('shTitle').textContent = 'Plan a trip'; $('shBody').innerHTML = `<label for="tName">Where to?</label><input id="tName" maxlength="40" autocomplete="off"><div class="two even"><div><label for="tFrom">First day</label><input id="tFrom" type="date" min="${today()}" value="${addDays(today(), 7)}"></div><div><label for="tDays">Days</label><input id="tDays" type="number" inputmode="numeric" min="1" max="21" value="3"></div></div><h3>What will it be like?</h3><div class="wrap" id="tTemp">${chips(SEASONS, k => k === seasonNow())}</div><button class="main wide" id="tGo">Make the packing list</button>`;
@@ -93,7 +93,7 @@ const newTrip = () => {
   d.onclose = null; d.showModal();
 };
 // Packs light: the same shoes, bag and jacket through the trip, with fresh tops.
-const fillTrip = t => { let first = null; const used = []; for (const d of tripDays(t)) { const f = suggest({ temp: t.temp, skip: used.slice(-3), who: first?.who }); if (!f) return; if (first) for (const s of ['shoes', 'bag', 'jacket']) if (first[s]) f[s] = first[s]; else delete f[s]; first ||= f; used.push(f); t.fits[d] = tidyFit(f); } };
+const fillTrip = t => { let first = null; const used = []; for (const d of tripDays(t)) { const f = suggest({ temp: t.temp, own: true, skip: used.slice(-3), who: first?.who }); if (!f) return; if (first) for (const s of ['shoes', 'bag', 'jacket']) if (first[s]) f[s] = first[s]; else delete f[s]; first ||= f; used.push(f); t.fits[d] = tidyFit(f); } };
 const openTrip = id => {
   const t = trips.find(x => x.id === id), d = $('sheet'), list = packList(t), y = d.open ? d.scrollTop : 0; $('shTitle').textContent = t.name;
   $('shBody').innerHTML = `<p>${tripDays(t).length > 1 ? `${dayName(t.from, { day: 'numeric', month: 'short' })} to ${dayName(addDays(t.from, t.days - 1), { day: 'numeric', month: 'short' })}` : dayName(t.from)}. ${list.filter(x => x.on).length} of ${list.length} packed.</p><div class="week">${tripDays(t).map(k => `<button data-swap="${k}" aria-label="Change ${dayName(k)}"><strong>${dayName(k, { weekday: 'short' })}</strong>${mini(t.fits[k] || {})}</button>`).join('')}</div><p class="credit">Tap a day to change its outfit.</p>
@@ -101,7 +101,7 @@ const openTrip = id => {
   <div class="two"><input id="packNew" placeholder="Add something else" aria-label="Add something else" maxlength="40" autocomplete="off"><button id="packAdd">Add</button></div><button class="wide danger" id="tripDel">Delete trip</button>`;
   $('shBody').onclick = guard(async e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.swap) { const f = suggest({ temp: t.temp, skip: Object.values(t.fits), who: Object.values(t.fits)[0]?.who }); if (f) t.fits[b.dataset.swap] = tidyFit(f); } else if (b.dataset.x) { e.preventDefault(); t.notes = t.notes.filter(n => n !== b.dataset.x); }
+    if (b.dataset.swap) { const f = suggest({ temp: t.temp, own: true, skip: Object.values(t.fits), who: Object.values(t.fits)[0]?.who }); if (f) t.fits[b.dataset.swap] = tidyFit(f); } else if (b.dataset.x) { e.preventDefault(); t.notes = t.notes.filter(n => n !== b.dataset.x); }
     else if (b.id === 'packAdd') { const n = $('packNew').value.trim(); if (!n) return; if (!t.notes.includes(n)) t.notes.push(n); } else if (b.id === 'tripDel') { if (!await ask('Delete this trip?', 'The clothes stay in the closet.', null, 'Delete')) return; trips = trips.filter(x => x !== t); await saveTrips(); d.close(); return drawToday(); }
     await saveTrips(); openTrip(id); drawToday();
   });
