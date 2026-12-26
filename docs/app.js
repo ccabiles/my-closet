@@ -83,7 +83,7 @@ const drawCloset = () => {
 /* Swinging. Each hanger is a damped pendulum pushed by changes in the rail's scroll speed. */
 /* Fabric. While a piece moves, a canvas redraws it in thin columns whose lengths wave, so the hem ripples and folds catch light. */
 const wavy = (cv, img, o) => {
-  const { w, h, amp, t, seed = 0, flip } = o, k = Math.min(2, devicePixelRatio || 1), pad = Math.ceil(o.pad * k), W = Math.round(w * k), H = Math.round(h * k), n = Math.max(12, Math.min(30, Math.round(w / 7)));
+  const { w, h, amp, t, seed = 0, flip } = o, k = Math.min(2, devicePixelRatio || 1), pad = Math.ceil(o.pad * k), W = Math.round(w * k), H = Math.round(h * k), n = Math.max(20, Math.min(90, Math.round(w / 3.5)));
   if (!cv.pic || cv.from !== img.src || cv.pic.width !== W || cv.pic.height !== H) { cv.pic = document.createElement('canvas'); cv.pic.width = W; cv.pic.height = H; cv.from = img.src; const p = cv.pic.getContext('2d'); p.imageSmoothingQuality = 'high'; if (flip) { p.translate(W, 0); p.scale(-1, 1); } p.drawImage(img, 0, 0, W, H); cv.width = W; cv.height = H + pad; cv.style.width = w + 'px'; cv.style.height = (h + pad / k) + 'px'; }
   const x = cv.getContext('2d'), A = amp * k; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, cv.width, cv.height);
   const cut = i => Math.round(i * W / n), wave = u => Math.sin(u * 8.5 - t * .0085 + seed) * .7 + Math.sin(u * 15 + t * .0061 + seed * 2) * .3;
