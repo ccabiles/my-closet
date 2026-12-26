@@ -1,10 +1,10 @@
 // Her own style: wall, rail and hangers, plus the soft click when hangers meet.
-const WALLS = [['sky', 'Sky', '#a9cdf0', '#14233f'], ['cream', 'Cream', '#f1e7d8', '#2b2119'], ['blush', 'Blush', '#f3cfd1', '#351a24'], ['sage', 'Sage', '#c3d3bb', '#1a2a21'], ['lilac', 'Lilac', '#d9cfec', '#261f3a'], ['white', 'White', '#f6f5f2', '#1b1b1e'], ['butter', 'Butter', '#f6dd8d', '#30270f'], ['clay', 'Clay', '#e2a88f', '#38190f']];
-const RAILS = [['wine', 'Wine', '#430d20', '#d99a86'], ['brass', 'Brass', '#a97a22', '#dcb45c'], ['black', 'Black', '#1d1c20', '#8d8a94'], ['steel', 'Steel', '#7d858f', '#b9c0c9'], ['white', 'White', '#ffffff', '#f1efe9'], ['oak', 'Oak', '#a56d3d', '#c99464']];
-let look0 = { wall: 'sky', rail: 'wine', hang: 'wine', sound: true };
+const WALLS = [['sky', 'Sky', '#b4d3ee', '#14233f'], ['cream', 'Cream', '#f1e7d8', '#2b2119'], ['blush', 'Blush', '#f3cfd1', '#351a24'], ['sage', 'Sage', '#c3d3bb', '#1a2a21'], ['lilac', 'Lilac', '#d9cfec', '#261f3a'], ['white', 'White', '#f6f5f2', '#1b1b1e'], ['butter', 'Butter', '#f6dd8d', '#30270f'], ['clay', 'Clay', '#e2a88f', '#38190f']];
+const RAILS = [['brass', 'Brass', '#b98a34', '#d3aa58'], ['wine', 'Wine', '#6a1730', '#a8475f'], ['black', 'Black', '#1d1c20', '#8d8a94'], ['steel', 'Steel', '#7d858f', '#b9c0c9'], ['white', 'White', '#ffffff', '#f1efe9'], ['oak', 'Oak', '#a56d3d', '#c99464']];
+let look0 = { wall: 'sky', rail: 'brass', hang: 'oak', sound: true };
 const applyStyle = () => {
   const w = WALLS.find(x => x[0] === look0.wall) || WALLS[0], r = RAILS.find(x => x[0] === look0.rail) || RAILS[0], h = RAILS.find(x => x[0] === look0.hang) || RAILS[0], s = document.documentElement.style;
-  s.setProperty('--wall', `light-dark(${w[2]},${w[3]})`); s.setProperty('--panel', `light-dark(#fffaf3,color-mix(in srgb,${w[3]} 86%,#fff))`); s.setProperty('--rail', `light-dark(${r[2]},${r[3]})`); s.setProperty('--hanger', `light-dark(${h[2]},${h[3]})`); document.querySelectorAll('meta[name=theme-color]').forEach((m, i) => m.content = w[2 + i]);
+  s.setProperty('--wall', `light-dark(${w[2]},${w[3]})`); s.setProperty('--panel', `light-dark(#fff,color-mix(in srgb,${w[3]} 84%,#fff))`); s.setProperty('--rail', `light-dark(${r[2]},${r[3]})`); s.setProperty('--hanger', `light-dark(${h[2]},${h[3]})`); document.querySelectorAll('meta[name=theme-color]').forEach((m, i) => m.content = w[2 + i]);
 };
 const swatch = (l, on, k) => l.map(([id, n, a]) => `<button class="dot" data-set="${k}" data-v="${id}" aria-label="${n}" aria-pressed="${on === id}"><i style="--c:${a}"></i></button>`).join('');
 const drawStyle = () => { $('sWall').innerHTML = swatch(WALLS, look0.wall, 'wall'); $('sRail').innerHTML = swatch(RAILS, look0.rail, 'rail'); $('sHang').innerHTML = swatch(RAILS, look0.hang, 'hang'); $('sSound').setAttribute('aria-pressed', look0.sound); };

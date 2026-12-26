@@ -50,8 +50,8 @@ const ask = (title, text, val, yes) => new Promise(ok => {
 $('aNo').onclick = () => $('ask').close('');
 
 const HANG = {
-  arm: '<svg class="hang" viewBox="0 0 120 62" style="stroke-width:4"><path d="M60 26V20C60 15 69 15 69 8A9 9 0 0 0 51 7"/><path d="M60 24C52 34 22 40 10 54Q8 60 16 60H104Q112 60 110 54C98 40 68 34 60 24Z" fill="currentColor" stroke="none"/></svg>',
-  clip: '<svg class="hang" viewBox="0 0 120 62" style="stroke-width:4"><path d="M60 40V20C60 15 69 15 69 8A9 9 0 0 0 51 7"/><path d="M22 40H98" stroke-width="6"/><path d="M30 36h12v24H30zM78 36h12v24H78z" fill="currentColor" stroke="none"/></svg>',
+  arm: '<svg class="hang" viewBox="0 0 120 62" style="stroke-width:4"><path d="M60 26V20C60 15 69 15 69 8A9 9 0 0 0 51 7"/><path d="M60 24C52 34 22 40 10 54Q8 60 16 60H104Q112 60 110 54C98 40 68 34 60 24Z" fill="currentColor" stroke="none"/><path d="M57 29C48 37 24 44 15 53" stroke="#fff" stroke-opacity=".45" stroke-width="2.4"/><path d="M53 5A7 7 0 0 1 66 6" stroke="#fff" stroke-opacity=".5" stroke-width="1.4"/></svg>',
+  clip: '<svg class="hang" viewBox="0 0 120 62" style="stroke-width:4"><path d="M60 40V20C60 15 69 15 69 8A9 9 0 0 0 51 7"/><path d="M22 40H98" stroke-width="6"/><path d="M24 38.5H96" stroke="#fff" stroke-opacity=".45" stroke-width="1.6"/><path d="M30 36h12v24H30zM78 36h12v24H78z" fill="currentColor" stroke="none"/></svg>',
 };
 
 /* ---------- closet rails ---------- */
@@ -60,7 +60,7 @@ const match = i => (!q || `${i.name} ${i.brand || ''} ${i.note || ''} ${i.color}
 const peg = (it, c, max, rowH) => {
   const r = it.ratio || 1, real = cm({ ...it, k: 1 }).h / { jacket: 84, top: 62, dress: 93, bottom: 92 }[c.id]; let h = c.hang ? c.h * lim(real, .5, 1.06) : c.h, w = h * r; if (w > max) { w = max; h = w / r; }
   const front = c.hang === 'arm' ? Math.max(50, Math.min(74, w * .5)) : Math.min(84, w * .8);
-  return `<button class="peg" data-id="${esc(it.id)}" aria-label="${esc(it.name)}" style="--h:${rowH || (c.hang ? c.h : Math.round(h))}px;--gw:${w.toFixed(0)}px;--gh:${h.toFixed(0)}px;--hw:${front.toFixed(0)}px"><span class="sw ${c.hang || ''}">${c.hang ? HANG[c.hang] : ''}<img src="${src(it)}" alt="" draggable="false">${c.hang ? '<canvas hidden></canvas>' : ''}</span><span class="nm">${esc(it.name)}</span></button>`;
+  return `<button class="peg" data-id="${esc(it.id)}" aria-label="${esc(it.name)}" style="--h:${rowH || (c.hang ? c.h : Math.round(h))}px;--gw:${w.toFixed(0)}px;--gh:${h.toFixed(0)}px;--hw:${front.toFixed(0)}px"><span class="sw ${c.hang || ''}">${c.hang ? HANG[c.hang] : ''}<canvas class="sh" width="44" height="44"></canvas><img src="${src(it)}" alt="" draggable="false">${c.hang ? '<canvas hidden></canvas>' : ''}</span><span class="nm">${esc(it.name)}</span></button>`;
 };
 const filtered = () => !!(q || col || stale || fSeason || fOcc);
 const unfilter = () => { q = col = fSeason = fOcc = ''; stale = false; $('q').value = ''; $('stale').setAttribute('aria-pressed', false); drawDots(); };
@@ -81,10 +81,16 @@ const drawCloset = () => {
   }
   if (!live.length) html = items.length ? `<div class="empty"><h2>Nothing matches</h2><p>Try another colour or word.</p><button id="unfilter">Show everything</button></div>` : `<div class="empty"><h2>An empty rail</h2><p>Photograph the first piece and hang it up.</p><button class="main" id="noteAdd">Add clothes</button></div>`;
   if (live.length && !only && items.some(i => i.sample)) html += `<div class="note"><span>${items.every(i => i.sample) ? 'These are sample clothes, here so you can play.' : 'Some of these are sample clothes.'}</span><button id="noteAdd">Add your own</button></div>`;
-  $('rails').innerHTML = html; rig();
+  $('rails').innerHTML = html; $('rails').querySelectorAll('.peg').forEach(shade); rig();
 };
 
 /* Swinging. Each hanger is a damped pendulum pushed by changes in the rail's scroll speed. */
+// A soft shadow on the wall behind each piece: its outline drawn tiny and spread, which blurs smoothly when enlarged.
+const shade = p => {
+  const img = p.querySelector('img'), c = p.querySelector('.sh'), go = () => { if (!img.naturalWidth) return; const x = c.getContext('2d'), t = document.createElement('canvas'); t.width = t.height = 44; const y = t.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(img, 6, 6, 32, 32); y.globalCompositeOperation = 'source-in'; y.fillStyle = '#1d1430'; y.fillRect(0, 0, 44, 44);
+    for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const d = i * i + j * j; if (d > 10) continue; x.globalAlpha = .075 * (1 - d / 14); x.drawImage(t, i, j); } };
+  img.complete ? go() : img.addEventListener('load', go, { once: true });
+};
 /* Fabric. While a piece moves, a canvas redraws it in thin columns whose lengths wave, so the hem ripples and folds catch light. */
 const wavy = (cv, img, o) => {
   const { w, h, amp, t, seed = 0, flip } = o, k = Math.min(2, devicePixelRatio || 1), pad = Math.ceil(o.pad * k), W = Math.round(w * k), H = Math.round(h * k), n = Math.max(20, Math.min(90, Math.round(w / 3.5)));
@@ -102,7 +108,7 @@ let rigs = [], raf = 0, last = 0, bank = 0;
 const rig = () => {
   seen?.disconnect(); rigs = [...document.querySelectorAll('.rail')].map((el, ri) => {
     const sc = el.querySelector('.scroll'), grid = el.classList.contains('grid'), shelf = el.classList.contains('shelf');
-    const r = { sc, grid, shelf, x: 0, vel: 0, pegs: [...sc.children].map((p, i) => ({ p, i, el: p.firstElementChild, img: p.querySelector('img'), cv: p.querySelector('canvas'), e: 0, s: i * 1.7 + ri, a: calm ? 0 : (i % 2 ? 1 : -1) * (shelf ? 1.5 : 7 + (i * 5 + ri * 3) % 6), v: 0, k: .85 + ((i * 37 + ri * 11) % 10) / 30 })) };
+    const r = { sc, grid, shelf, x: 0, vel: 0, pegs: [...sc.children].map((p, i) => ({ p, i, el: p.firstElementChild, img: p.querySelector('img'), cv: p.querySelector('canvas:not(.sh)'), e: 0, s: i * 1.7 + ri, a: calm ? 0 : (i % 2 ? 1 : -1) * (shelf ? 1.5 : 7 + (i * 5 + ri * 3) % 6), v: 0, k: .85 + ((i * 37 + ri * 11) % 10) / 30 })) };
     if (!grid && !shelf) sc.scrollLeft = 78 * Math.min(2, Math.floor((r.pegs.length - 1) / 2));
     r.x = sc.scrollLeft; r.w = sc.clientWidth; r.pegs.forEach(g => g.c = g.p.offsetLeft + g.p.offsetWidth / 2);
     sc.addEventListener('scroll', wake, { passive: true }); pose(r); if (seen) seen.observe(sc); else sc.near = true; return r;
