@@ -9,18 +9,21 @@ const idsOf = f => SLOTS.flatMap(s => f?.[s.id] || []), has = (f, id) => idsOf(f
 // Reads outfits saved by any version, including ones with a single extra stored as text.
 const tidyFit = f => {
   const o = {}; for (const s of SLOTS) { const v = [].concat(f?.[s.id] || []).map(String).filter(Boolean); if (v.length) o[s.id] = s.many ? v.slice(0, s.many) : v[0]; }
-  if (Array.isArray(f?.shut) && f.shut.length) o.shut = f.shut.filter(x => x === 'jacket' || x === 'layer'); if (f?.tuck) o.tuck = true; return o;
+  if (Array.isArray(f?.shut) && f.shut.length) o.shut = f.shut.filter(x => x === 'jacket' || x === 'layer'); if (f?.tuck) o.tuck = true; if (f?.who === 'm' || f?.who === 'w') o.who = f.who; return o;
 };
 const without = (f, gone) => { const o = tidyFit(f); for (const s of SLOTS) { const v = [].concat(o[s.id] || []).filter(id => !gone(id)); if (!v.length) delete o[s.id]; else o[s.id] = s.many ? v : v[0]; } return o; };
 
 /* ---------- the figure, in centimetres on a 110 x 176 board ---------- */
-let shape = { on: true, sh: 18, wa: 13, hi: 16.5 };
+// kind: 'w' or 'm' always shows that figure, 'auto' follows the clothes. sh, wa and hi are hers, him holds his.
+let shape = { on: true, sh: 18, wa: 13, hi: 16.5, him: { sh: 21.5, wa: 15.5, hi: 16.5 } };
+const dims = who => who === 'm' ? shape.him : shape;
+const whoIn = f => { if (shape.kind === 'w' || shape.kind === 'm') return shape.kind; let n = 0; for (const i of idsOf(f).map(byId)) if (i) n += i.who === 'm' ? 1 : i.who === 'w' || i.cat === 'dress' ? -1 : 0; return n > 0 ? 'm' : n < 0 ? 'w' : f?.who || 'w'; };
 const BW = 110, BH = 176, CX = 55;
-const figure = () => {
-  const { sh, wa, hi } = shape, half = s => [[3.4, 21], [3.5, 25, 3.6, 27, 5, 28.5], [9, 30.5, sh - 3, 30, sh - .5, 33.5], [sh + .6, 36, sh - 1.5, 41, sh - 2.5, 45], [sh - 2.5, 53, wa + .6, 57, wa, 64], [wa + .4, 71, hi - 1, 73, hi, 84], [hi, 97, hi * .5 + 4.2, 112, hi * .4 + 4.4, 122], [hi * .4 + 5, 134, 9, 148, 8, 160], [8.5, 165, 11, 168, 10, 170], [4, 170], [3, 166, 4, 160, 3.6, 154], [3, 140, 2.6, 126, 1.8, 114], [1.2, 104, .6, 96, 0, 91]].map(p => p.map((v, i) => i % 2 ? v : CX + s * v).join(' ')).map((p, i) => (i ? p.split(' ').length > 2 ? 'C' : 'L' : `M${CX} 21L`) + p).join('') + `L${CX} 21Z`;
+const figure = who => {
+  const { sh, wa, hi } = dims(who), nk = who === 'm' ? 1.3 : 1, half = s => [[3.4 * nk, 21], [3.5 * nk, 25, 3.6 * nk, 27, 5 * nk, 28.5], [9, 30.5, sh - 3, 30, sh - .5, 33.5], [sh + .6, 36, sh - 1.5, 41, sh - 2.5, 45], [sh - 2.5, 53, wa + .6, 57, wa, 64], [wa + .4, 71, hi - 1, 73, hi, 84], [hi, 97, hi * .5 + 4.2, 112, hi * .4 + 4.4, 122], [hi * .4 + 5, 134, 9, 148, 8, 160], [8.5, 165, 11, 168, 10, 170], [4, 170], [3, 166, 4, 160, 3.6, 154], [3, 140, 2.6, 126, 1.8, 114], [1.2, 104, .6, 96, 0, 91]].map(p => p.map((v, i) => i % 2 ? v : CX + s * v).join(' ')).map((p, i) => (i ? p.split(' ').length > 2 ? 'C' : 'L' : `M${CX} 21L`) + p).join('') + `L${CX} 21Z`;
   return `<svg class="figure" viewBox="0 0 ${BW} ${BH}" aria-hidden="true"><ellipse cx="${CX}" cy="13.5" rx="7.3" ry="9.8" class="f1"/><path d="M${CX} 3.700A7.3 9.8 0 0 1 ${CX} 23.300Z" class="f2"/><path d="${half(-1)}" class="f1"/><path d="${half(1)}" class="f1"/><path d="${half(1)}" class="f2"/></svg>`;
 };
-const EXTRA = [['hat', /\b(hat|cap|beanie|beret|fedora|visor)\b/i], ['eyes', /glasses|shades|sunnies/i], ['neck', /scarf|necklace|pendant|collar/i], ['waist', /\bbelt\b/i]];
+const EXTRA = [['hat', /\b(hat|cap|beanie|beret|fedora|visor)\b/i], ['eyes', /glasses|shades|sunnies/i], ['tie', /\b(neck|bow)?tie\b(?!-)/i], ['neck', /scarf|necklace|pendant|collar/i], ['waist', /\bbelt\b/i]];
 const kindOf = it => EXTRA.find(([, r]) => r.test(`${it.name} ${it.note || ''}`))?.[0];
 const lim = (v, a, b) => Math.max(a, Math.min(b, v));
 // True-to-life size of a piece in centimetres, judged from its type and proportions.
@@ -31,36 +34,41 @@ const cm = it => {
   else if (it.cat === 'bottom') h = lim(27.5 / lim(it.waist || .62, .3, 1) / r, 26, 106);
   else if (it.cat === 'shoes') h = Math.min(32, 36 / r);
   else if (it.cat === 'bag') h = Math.min(36, 32 / r);
-  else { const k = kindOf(it); h = k === 'hat' ? 30 / r : k === 'eyes' ? 14 / r : k === 'neck' ? 40 : k === 'waist' ? 27 / r : Math.min(18, 18 / r); }
+  else { const k = kindOf(it); h = k === 'hat' ? 30 / r : k === 'eyes' ? 14 / r : k === 'neck' ? 40 : k === 'tie' ? (r > 1 ? 11 / r : 46) : k === 'waist' ? 27 / r : Math.min(18, 18 / r); }
   h *= lim(+it.k || 1, .5, 2); return { w: h * r, h };
 };
-const place = (it, slot, n) => {
-  let { w, h } = cm(it), x = CX, y = 27.5, z = 20, right = 0; const wide = (shape.on ? { top: shape.sh / 18, layer: shape.sh / 18, jacket: shape.sh / 18, bottom: (shape.hi / 16.5 + shape.wa / 13) / 2, dress: (shape.sh / 18 + shape.hi / 16.5) / 2 } : {})[slot]; if (wide) w *= wide;
+const place = (it, slot, n, who) => {
+  let { w, h } = cm(it), x = CX, y = 27.5, z = 20; const d = dims(who), a = d.sh / (who === 'm' ? 19.5 : 18), b = (d.hi / 16.5 + d.wa / (who === 'm' ? 14 : 13)) / 2, wide = shape.on && { top: a, layer: a, jacket: a, bottom: b, dress: (d.sh / 18 + d.hi / 16.5) / 2 }[slot]; if (wide) w *= wide;
+  if (who === 'm' && shape.on && (slot === 'top' || slot === 'layer' || slot === 'jacket')) h *= 1.07;
   if (slot === 'bottom') { y = 61; z = 15; } else if (slot === 'layer') { y = 27; z = 30; } else if (slot === 'jacket') { y = 26.5; z = 40; }
   else if (slot === 'shoes') { y = 173 - h; z = 12; } else if (slot === 'bag') { x = CX + 35; y = 78; z = 45; }
-  else if (slot === 'extra') { const k = kindOf(it); z = 50; if (k === 'hat') y = Math.max(0, 12 - h); else if (k === 'eyes') y = 13 - h / 2; else if (k === 'neck') y = 25; else if (k === 'waist') y = 62; else { x = 12; y = 26 + n * 26; } }
+  else if (slot === 'extra') { const k = kindOf(it); z = 50; if (k === 'hat') y = Math.max(0, 12 - h); else if (k === 'eyes') y = 13 - h / 2; else if (k === 'neck') y = 25; else if (k === 'tie') { y = 30; z = 27; } else if (k === 'waist') y = 62; else { x = 12; y = 26 + n * 26; } }
   return { x: x - w / 2 + (+it.dx || 0), y: y + (+it.dy || 0), w, h, z };
 };
 const board = (f, tag = 'span', bare) => {
-  const out = [];
+  const out = [], who = whoIn(f);
   for (const s of SLOTS) [].concat(f[s.id] || []).map(byId).filter(Boolean).forEach((it, n) => {
-    const p = place(it, s.id, n), open = (s.id === 'jacket' || s.id === 'layer') && (f.top || f.dress || s.id === 'jacket' && f.layer) && !f.shut?.includes(s.id), u = src(it); if (s.id === 'bottom' && f.tuck) p.z = 25;
+    const p = place(it, s.id, n, who), open = (s.id === 'jacket' || s.id === 'layer') && (f.top || f.dress || s.id === 'jacket' && f.layer) && !f.shut?.includes(s.id), u = src(it); if (s.id === 'bottom' && f.tuck) p.z = 25;
     const pic = `<img src="${u}" alt="${tag === 'button' ? '' : esc(it.name)}" draggable="false">`, st = (z, extra = '') => `style="left:${(p.x / BW * 100).toFixed(2)}%;top:${(p.y / BH * 100).toFixed(2)}%;width:${(p.w / BW * 100).toFixed(2)}%;height:${(p.h / BH * 100).toFixed(2)}%;z-index:${z}${extra}"`;
     // Worn open: the two halves swing apart, with the dark inside of the back behind everything.
     if (open) out.push(`<span class="piece lining" ${st(8)} aria-hidden="true"><img src="${u}" alt=""></span>`);
     out.push(`<${tag} class="piece${open ? ' open' : ''}" data-slot="${s.id}" data-id="${esc(it.id)}" ${st(p.z)} ${tag === 'button' ? `aria-label="Adjust ${esc(it.name)}"` : ''}>${open ? `<i class="ol">${pic}</i>` + ['il', 'ir', 'or'].map(c => `<i class="${c}"><img src="${u}" alt="" draggable="false"></i>`).join('') : pic}</${tag}>`);
   });
-  return `<div class="board">${shape.on && !bare ? figure() : ''}${out.join('')}</div>`;
+  return `<div class="board">${shape.on && !bare ? figure(who) : ''}${out.join('')}</div>`;
 };
 
 /* ---------- choosing what goes together ---------- */
 const CALMCOL = ['Black', 'White', 'Grey', 'Beige', 'Navy', 'Brown'], KNIT = /cardigan|sweater|knit|hoodie|jumper|vest|pullover|fleece/i;
 const seasonNow = () => { const m = new Date().getMonth(); return m >= 5 && m <= 8 ? 'warm' : m >= 2 && m <= 10 ? 'mild' : 'cold'; };
 let going = '';
+const SHIRT = /oxford|\b(?<!t-|t |polo |sweat)shirt/i; // tops that take a tie
+const bothKinds = () => items.some(i => i.who === 'm') && items.some(i => i.who === 'w');
 const lastWorn = i => i.worn?.length ? ago(i.worn[i.worn.length - 1]) : 999;
 // Tries many outfits and keeps the best: right for the weather and occasion, colours that sit together, not worn lately.
-const suggest = ({ temp = seasonNow(), wet = false, occ = going, skip = [] } = {}) => {
-  const by = Object.fromEntries(CATS.map(c => [c.id, items.filter(i => i.cat === c.id)])), rnd = a => a[Math.random() * a.length | 0], chance = p => Math.random() < p;
+const suggest = ({ temp = seasonNow(), wet = false, occ = going, skip = [], who = '' } = {}) => {
+  who = shape.kind === 'w' || shape.kind === 'm' ? shape.kind : who || bothKinds() && (Math.random() < .5 ? 'm' : 'w');
+  const okFor = i => !who || !i.who || i.who === who, sort = l => Object.fromEntries(CATS.map(c => [c.id, l.filter(i => i.cat === c.id)])); let by = sort(items.filter(okFor)); if (!by.dress.length && !(by.top.length && by.bottom.length)) by = sort(items);
+  const rnd = a => a[Math.random() * a.length | 0], chance = p => Math.random() < p;
   const misfit = i => (i.seasons?.length && !i.seasons.includes(temp) ? 9 : 0) + (occ && i.occ?.length && !i.occ.includes(occ) ? 7 : 0) + (occ && !i.occ?.length ? 1 : 0);
   const good = c => { const l = by[c].filter(i => misfit(i) < 5); return l.length ? l : by[c]; }, pool = Object.fromEntries(CATS.map(c => [c.id, good(c.id)]));
   const base = pool.top.filter(i => !KNIT.test(i.name)), knits = by.top.filter(i => KNIT.test(i.name) && misfit(i) < 5); let best = null, high = -1e9;
@@ -69,14 +77,17 @@ const suggest = ({ temp = seasonNow(), wet = false, occ = going, skip = [] } = {
     if (pool.dress.length && (!parts || chance(.3))) add('dress', pool.dress); else { add('top', pool.top); add('bottom', pool.bottom); }
     if (knits.length && temp !== 'warm' && (f.dress || base.some(i => i.id === f.top)) && chance(temp === 'cold' ? .45 : .2)) add('layer', knits);
     add('shoes', pool.shoes); const coats = by.jacket.filter(i => misfit(i) < 5); if (coats.length && chance(temp === 'cold' ? 1 : wet ? .9 : temp === 'mild' ? .55 : .04)) add('jacket', coats);
-    if (chance(.75)) add('bag', pool.bag); const ex = by.extra.filter(i => misfit(i) < 5); if (ex.length && chance(.35)) f.extra = [rnd(ex).id];
-    const p = idsOf(f).map(byId), loud = new Set(p.map(i => i.color).filter(c => !CALMCOL.includes(c))); if (!p.length || f.top && f.top === f.layer) continue;
+    if (chance(.75)) add('bag', pool.bag); const ex = by.extra.filter(i => misfit(i) < 5 && (kindOf(i) !== 'tie' || SHIRT.test(byId(f.top)?.name || ''))); if (ex.length && chance(.35)) f.extra = [rnd(ex).id];
+    const p = idsOf(f).map(byId), loud = new Set(p.filter(i => kindOf(i) !== 'tie').map(i => i.color).filter(c => !CALMCOL.includes(c))); if (!p.length || f.top && f.top === f.layer) continue;
     const s = -p.reduce((a, i) => a + misfit(i) + (lastWorn(i) < 3 ? 5 : lastWorn(i) < 8 ? 2.5 : lastWorn(i) > 30 ? -.3 : 0), 0) - Math.max(0, loud.size - 1) * 3 - (loud.size ? 0 : 1) + Math.random() * 3
       - skip.reduce((a, k) => a + ['top', 'bottom', 'dress', 'shoes', 'jacket'].reduce((b, c) => b + (f[c] && f[c] === k[c] ? { shoes: 1, jacket: 1.5 }[c] || 5 : 0), 0), 0);
     if (s > high) { high = s; best = f; }
   }
+  if (best && who) best.who = who;
   return best;
 };
+// In a closet with clothes for both, the next pick is for the other figure.
+const other = f => f?.who && bothKinds() ? f.who === 'm' ? 'w' : 'm' : '';
 const setWorn = async (f, day, on) => { for (const it of idsOf(f).map(byId).filter(Boolean)) { it.worn = on ? [...new Set([...(it.worn || []), day])].sort() : (it.worn || []).filter(x => x !== day); await put('items', it); } };
 
 /* ---------- Outfit screen ---------- */
@@ -130,7 +141,7 @@ $('tweak').onclick = guard(async e => {
   st.addEventListener('pointercancel', () => { d = null; });
   st.onclick = e => { const p = e.target.closest('button.piece'); if (p) { if (p.dataset.id !== sel) { sel = p.dataset.id; slot = p.dataset.slot; keepScroll(() => drawOutfit()); $('slots').querySelector('[aria-pressed=true]').scrollIntoView({ block: 'nearest', inline: 'center' }); } } else if (sel) { sel = null; keepScroll(() => drawOutfit()); } }; }
 $('clear').onclick = guard(async () => { fit = {}; drawOutfit(); await saveFit(); });
-$('surprise').onclick = guard(async () => { const f = suggest({ skip: [fit] }); if (!f) return toast('Add some clothes first'); sound('mix'); fit = f; sel = null; drawOutfit(true); await saveFit(); });
+$('surprise').onclick = guard(async () => { const f = suggest({ skip: [fit], who: other(fit) }); if (!f) return toast('Add some clothes first'); sound('mix'); fit = f; sel = null; drawOutfit(true); await saveFit(); });
 $('saveLook').onclick = guard(async () => { const n = await ask('Name this look', '', `Look ${looks.length + 1}`, 'Save'); if (!n) return; const l = { id: uid(), name: n, fit: tidyFit(fit), worn: [], made: Date.now() }; await put('looks', l); looks.unshift(l); sound('done'); toast(`${n} is saved in Looks`); });
 
 /* ---------- Looks screen ---------- */

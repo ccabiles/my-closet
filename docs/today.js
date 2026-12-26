@@ -27,7 +27,7 @@ const choose = (title, list) => new Promise(ok => { const d = $('sheet'); $('shT
 /* ---------- three picks, the same all day until she asks for more ---------- */
 let picks = null, at = 0, plan = {}, trips = [];
 const makePicks = async (old = []) => {
-  const list = []; for (let i = 0; i < 3; i++) { const f = suggest({ temp: tempOn(today()), wet: wetOn(today()), skip: [...old, ...list] }); if (f && !list.some(l => idsOf(l).join() === idsOf(f).join())) list.push(f); }
+  const list = []; for (let i = 0; i < 3; i++) { const f = suggest({ temp: tempOn(today()), wet: wetOn(today()), skip: [...old, ...list], who: other(list[list.length - 1] || old[old.length - 1]) }); if (f && !list.some(l => idsOf(l).join() === idsOf(f).join())) list.push(f); }
   picks = { day: today(), occ: going, temp: tempOn(today()), list }; at = 0; await kv('picks', picks);
 };
 const wearing = () => { const p = plan[today()]; return p && idsOf(p.fit).some(byId) ? p : null; };
@@ -37,7 +37,8 @@ const drawToday = async () => {
   const own = items.filter(i => !i.sample).length, t = tempOn(d), line = w ? `${esc(city.name)}, ${deg(w.hi)} and ${SKY(w.code)}` : city && !framed ? `${esc(city.name)}, no forecast right now` : 'What is it like out?';
   let h = `<div class="sky"><strong>${line}</strong>${framed ? '' : `<button id="cityBtn">${city ? 'Change city' : 'Use the weather'}</button>`}</div>`;
   if (!w) h += `<div class="row" id="warm">${chips(SEASONS, k => t === k)}</div>`;
-  if (needBackup()) h += `<div class="card nudge"><p><strong>${unsaved} change${unsaved === 1 ? '' : 's'} not backed up.</strong> Her closet lives only on this phone.</p><div class="acts"><button id="later">Later</button><button class="main" id="backNow">Back up now</button></div></div>`.replace('Her closet', 'Your closet');
+  if (shape.kind === 'auto' && !shape.asked) h += `<div class="card"><p><strong>Whose clothes are these?</strong> Outfits will be shown on a figure to match.</p><div class="row" id="whose">${chips([['w', 'Women’s'], ['m', 'Men’s'], ['auto', 'Both']], () => false)}</div></div>`;
+  if (needBackup()) h += `<div class="card nudge"><p><strong>${unsaved} change${unsaved === 1 ? '' : 's'} not backed up.</strong> Your closet lives only on this phone.</p><div class="acts"><button id="later">Later</button><button class="main" id="backNow">Back up now</button></div></div>`;
   if (now) h += `<section class="today"><h2>${now.worn ? 'Wearing today' : 'Planned for today'}</h2>${mini(now.fit)}<div class="acts"><button data-do="swap">Pick something else</button><button data-do="edit">Change it</button>${now.worn ? '' : '<button class="main" data-do="wear">Wear this</button>'}</div></section>`;
   else {
     h += `<div class="row" id="occRow">${chips([['', 'Anything'], ...OCCS], k => going === k)}</div>`;
@@ -54,6 +55,7 @@ $('today').onclick = guard(async e => {
   const b = e.target.closest('button'); if (!b) return; const d = today(), now = wearing(), f = now ? now.fit : picks?.list[at];
   if (b.id === 'cityBtn') return findCity(); if (b.id === 'newTrip') return newTrip(); if (b.id === 'backNow') { $('moreBtn').click(); return $('mExport').scrollIntoView(); } if (b.id === 'later') { snooze = Date.now(); await kv('snooze', snooze); return drawToday(); }
   if (b.dataset.trip) return openTrip(b.dataset.trip); if (b.dataset.day) return planDay(b.dataset.day);
+  if (b.parentNode.id === 'whose') { shape.kind = b.dataset.k; shape.asked = true; picks = null; await kv('shape', shape); return drawToday(); }
   if (b.parentNode.id === 'warm') { warmth = b.dataset.k; await kv('warmth', { day: d, k: warmth }); return drawToday(); }
   if (b.parentNode.id === 'occRow') { going = b.dataset.k; const l = $('occRow').scrollLeft; await drawToday(); $('occRow').scrollLeft = l; return; }
   const what = b.dataset.do;
@@ -91,7 +93,7 @@ const newTrip = () => {
   d.onclose = null; d.showModal();
 };
 // Packs light: the same shoes, bag and jacket through the trip, with fresh tops.
-const fillTrip = t => { let first = null; const used = []; for (const d of tripDays(t)) { const f = suggest({ temp: t.temp, skip: used.slice(-3) }); if (!f) return; if (first) for (const s of ['shoes', 'bag', 'jacket']) if (first[s]) f[s] = first[s]; else delete f[s]; first ||= f; used.push(f); t.fits[d] = tidyFit(f); } };
+const fillTrip = t => { let first = null; const used = []; for (const d of tripDays(t)) { const f = suggest({ temp: t.temp, skip: used.slice(-3), who: first?.who }); if (!f) return; if (first) for (const s of ['shoes', 'bag', 'jacket']) if (first[s]) f[s] = first[s]; else delete f[s]; first ||= f; used.push(f); t.fits[d] = tidyFit(f); } };
 const openTrip = id => {
   const t = trips.find(x => x.id === id), d = $('sheet'), list = packList(t), y = d.open ? d.scrollTop : 0; $('shTitle').textContent = t.name;
   $('shBody').innerHTML = `<p>${tripDays(t).length > 1 ? `${dayName(t.from, { day: 'numeric', month: 'short' })} to ${dayName(addDays(t.from, t.days - 1), { day: 'numeric', month: 'short' })}` : dayName(t.from)}. ${list.filter(x => x.on).length} of ${list.length} packed.</p><div class="week">${tripDays(t).map(k => `<button data-swap="${k}" aria-label="Change ${dayName(k)}"><strong>${dayName(k, { weekday: 'short' })}</strong>${mini(t.fits[k] || {})}</button>`).join('')}</div><p class="credit">Tap a day to change its outfit.</p>
@@ -99,7 +101,7 @@ const openTrip = id => {
   <div class="two"><input id="packNew" placeholder="Add something else" aria-label="Add something else" maxlength="40" autocomplete="off"><button id="packAdd">Add</button></div><button class="wide danger" id="tripDel">Delete trip</button>`;
   $('shBody').onclick = guard(async e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.swap) { const f = suggest({ temp: t.temp, skip: Object.values(t.fits) }); if (f) t.fits[b.dataset.swap] = tidyFit(f); } else if (b.dataset.x) { e.preventDefault(); t.notes = t.notes.filter(n => n !== b.dataset.x); }
+    if (b.dataset.swap) { const f = suggest({ temp: t.temp, skip: Object.values(t.fits), who: Object.values(t.fits)[0]?.who }); if (f) t.fits[b.dataset.swap] = tidyFit(f); } else if (b.dataset.x) { e.preventDefault(); t.notes = t.notes.filter(n => n !== b.dataset.x); }
     else if (b.id === 'packAdd') { const n = $('packNew').value.trim(); if (!n) return; if (!t.notes.includes(n)) t.notes.push(n); } else if (b.id === 'tripDel') { if (!await ask('Delete this trip?', 'The clothes stay in the closet.', null, 'Delete')) return; trips = trips.filter(x => x !== t); await saveTrips(); d.close(); return drawToday(); }
     await saveTrips(); openTrip(id); drawToday();
   });
