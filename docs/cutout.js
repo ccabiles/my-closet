@@ -93,6 +93,23 @@ const Cutout = {
     out.getContext('2d', { willReadFrequently: true }).putImageData(im, 0, 0);
     return { canvas: out, kept: kept / n, gone: (x, y) => !m[Math.min(h - 1, y | 0) * w + Math.min(w - 1, x | 0)] };
   },
+  // Makes photos taken in different light look like one set: removes a colour cast judged from the pale background,
+  // evens out the brightness, and adds the same soft shading at the edges that the sample clothes have.
+  light(photo, cut, mask) {
+    const w = cut.width, h = cut.height, n = w * h, p = photo.getContext('2d').getImageData(0, 0, w, h).data, o = document.createElement('canvas'); o.width = w; o.height = h;
+    const im = cut.getContext('2d').getImageData(0, 0, w, h), d = im.data, hist = new Uint32Array(256), sum = [0, 0, 0]; let seen = 0, pale = 0;
+    for (let i = 0; i < n; i += 5) { const j = i * 4; if (p[j + 3] < 200) continue; const r = p[j], g = p[j + 1], b = p[j + 2], hi = Math.max(r, g, b), lo = Math.min(r, g, b); seen++; hist[(.3 * r + .59 * g + .11 * b) | 0]++; if (mask && mask[i] < .1 && hi > 110 && hi - lo < hi * .24) { sum[0] += r; sum[1] += g; sum[2] += b; pale++; } }
+    let q = 0, top = 255; while (top > 1 && q < seen * .03) q += hist[top--]; const lift = Math.max(1, Math.min(mask ? 1.4 : 1.12, 236 / top)), mean = (sum[0] + sum[1] + sum[2]) / 3;
+    const k = sum.map(s => lift * (pale > seen * .08 ? Math.max(.85, Math.min(1.18, 1 + (mean / s - 1) * .6)) : 1));
+    const R = Math.max(3, Math.round(Math.max(w, h) * .022)), a = new Float32Array(n), t = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = d[i * 4 + 3] / 255;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let y = 0; y < h; y++) { let s = 0; const b = y * w; for (let x = -R; x < w; x++) { if (x + R < w) s += a[b + x + R]; if (x - R > 0) s -= a[b + x - R - 1]; if (x >= 0) t[b + x] = s / (2 * R + 1); } }
+      const s = new Float32Array(w); for (let y = -R; y < h; y++) for (let x = 0; x < w; x++) { if (y + R < h) s[x] += t[(y + R) * w + x]; if (y - R > 0) s[x] -= t[(y - R - 1) * w + x]; if (y >= 0) a[y * w + x] = s[x] / (2 * R + 1); } }
+    for (let i = 0; i < n; i++) { const j = i * 4; if (!d[j + 3]) continue; const m = .8 + .2 * Math.min(1, a[i] * 1.08); d[j] *= k[0] * m; d[j + 1] *= k[1] * m; d[j + 2] *= k[2] * m; }
+    o.getContext('2d', { willReadFrequently: true }).putImageData(im, 0, 0); return o;
+  },
+  tilt(c, deg) { const a = deg * Math.PI / 180, s = Math.abs(Math.sin(a)), k = Math.abs(Math.cos(a)), o = document.createElement('canvas'); o.width = Math.ceil(c.width * k + c.height * s); o.height = Math.ceil(c.width * s + c.height * k); const x = o.getContext('2d', { willReadFrequently: true }); x.translate(o.width / 2, o.height / 2); x.rotate(a); x.drawImage(c, -c.width / 2, -c.height / 2); return o; },
+  untilt(c, deg, x, y) { const a = deg * Math.PI / 180, s = Math.abs(Math.sin(a)), k = Math.abs(Math.cos(a)), u = x - (c.width * k + c.height * s) / 2, v = y - (c.width * s + c.height * k) / 2; return [u * Math.cos(a) + v * Math.sin(a) + c.width / 2, v * Math.cos(a) - u * Math.sin(a) + c.height / 2]; },
   trim(c) {
     const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data; let l = w, r = -1, t = h, b = -1;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 30) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; b = y; }

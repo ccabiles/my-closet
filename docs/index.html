@@ -19,14 +19,15 @@
 <header>
   <h1>My closet</h1>
   <button class="round" id="findBtn" aria-label="Search and filter" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
-  <button class="round" id="moreBtn" aria-label="Backup and settings"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></svg></button>
-  <button class="add" id="addBtn">Add</button>
+  <button class="round" id="moreBtn" aria-label="Backup and settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg></button>
+  <button class="round add" id="addBtn" aria-label="Add clothes"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 </header>
 
 <main>
   <section id="closet" class="view">
     <div id="finder" hidden>
       <input id="q" type="search" placeholder="Search by name, brand or note" aria-label="Search clothes" autocomplete="off">
+      <div class="row" id="fTags" role="group" aria-label="Filter by season and occasion"></div>
       <div class="row" id="dots" role="group" aria-label="Filter by colour"></div>
       <button class="chip" id="stale" aria-pressed="false">Not worn in 60 days</button>
     </div>
@@ -36,11 +37,13 @@
 
   <section id="outfit" class="view" hidden>
     <div class="stage" id="stage"></div>
-    <div class="acts">
+    <div class="acts" id="tweak" hidden></div>
+    <div class="acts" id="fitActs">
       <button id="surprise">Surprise me</button>
       <button id="clear">Clear</button>
       <button class="main" id="saveLook">Save look</button>
     </div>
+    <div class="row" id="going" role="group" aria-label="What it's for"></div>
     <div class="row" id="slots" role="group" aria-label="Part of the outfit"></div>
     <div class="row" id="tray"></div>
   </section>
@@ -82,11 +85,13 @@
     <div id="cutWrap"><canvas id="cut"></canvas></div>
     <p id="cutMsg" role="status"></p>
     <div id="cutTools">
-      <div class="acts"><button id="cutOn" aria-pressed="true">Remove background</button><button id="cutUndo">Undo tap</button><button id="cutTurn">Rotate</button></div>
+      <div class="acts"><button id="cutOn" aria-pressed="true">Remove background</button><button id="cutUndo">Undo tap</button><button id="cutTurn">Rotate</button><button id="cutLight" aria-pressed="true">Match the light</button></div>
       <label for="cutAmt">How much to remove</label><input id="cutAmt" type="range" min="6" max="60" value="22">
+      <label for="cutTilt">Straighten</label><input id="cutTilt" type="range" min="-25" max="25" value="0">
     </div>
-    <div class="acts" id="photoActs"><label class="btn" for="front">Replace photo<input id="front" type="file" accept="image/*"></label><label class="btn" for="back"><span id="backTxt">Add photo of the back</span><input id="back" type="file" accept="image/*"></label></div>
+    <div class="acts" id="photoActs"><button id="fixPhoto" hidden>Adjust photo</button><label class="btn" for="front">Replace photo<input id="front" type="file" accept="image/*"></label><label class="btn" for="back"><span id="backTxt">Add photo of the back</span><input id="back" type="file" accept="image/*"></label></div>
     <h3>Where does it go?</h3><div class="wrap" id="eCats" role="group"></div>
+    <h3>Good for (leave empty for any)</h3><div class="wrap" id="eSeasons" role="group" aria-label="Season"></div><div class="wrap" id="eOccs" role="group" aria-label="Occasion"></div>
     <label for="eName">Name</label><input id="eName" autocomplete="off" maxlength="50">
     <div class="two"><div><label for="eBrand">Brand (optional)</label><input id="eBrand" autocomplete="off" maxlength="40"></div><div><label for="eSize">Size (optional)</label><input id="eSize" autocomplete="off" maxlength="12"></div></div>
     <h3>Colour</h3><div class="wrap" id="eCols" role="group"></div>
@@ -110,6 +115,10 @@
 <dialog id="more" class="sheet small" aria-labelledby="mTitle">
   <div class="top"><button id="mClose">Close</button><h2 id="mTitle">Closet settings</h2><span></span></div>
   <p id="mInfo"></p>
+  <h3>Figure in outfits</h3>
+  <button class="chip" id="figOn" aria-pressed="true">Show the figure</button>
+  <div id="figSet"><label for="figSh">Shoulders</label><input id="figSh" type="range" min="15" max="23" step=".5"><label for="figWa">Waist</label><input id="figWa" type="range" min="10" max="21" step=".5"><label for="figHi">Hips</label><input id="figHi" type="range" min="14" max="25" step=".5"></div>
+  <h3>Your clothes</h3>
   <button class="wide" id="mSamples">Remove the sample clothes</button>
   <div id="mBackup"><button class="wide" id="mExport">Save a backup file</button>
   <label class="btn wide" for="mImport">Restore from a backup<input id="mImport" type="file" accept=".json,application/json"></label></div>
@@ -118,5 +127,7 @@
 <div id="toast" role="status"></div>
 <script src="cutout.js"></script>
 <script src="app.js"></script>
+<script src="wear.js"></script>
+<script src="start.js"></script>
 </body>
 </html>
