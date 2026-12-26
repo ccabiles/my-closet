@@ -30,7 +30,7 @@ const NOBACK = ['sneakers', 'heels', 'loafers', 'boots', 'tote', 'minibag', 'hat
 let db = null, items = [], looks = [], fit = {};
 const openDb = () => new Promise((ok, no) => { const r = indexedDB.open('my-closet', 1); r.onupgradeneeded = () => { for (const s of ['items', 'looks']) r.result.createObjectStore(s, { keyPath: 'id' }); r.result.createObjectStore('kv'); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const run = (store, mode, f) => db ? new Promise((ok, no) => { const t = db.transaction(store, mode), r = f(t.objectStore(store)); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error || new Error('Storage is full')); }) : Promise.resolve();
-const put = (s, v) => run(s, 'readwrite', o => o.put(v)), del = (s, id) => run(s, 'readwrite', o => o.delete(id));
+const put = (s, v) => { if (!v.sample) changed(); return run(s, 'readwrite', o => o.put(v)); }, del = (s, id) => { changed(); return run(s, 'readwrite', o => o.delete(id)); };
 const kv = (k, v) => v === undefined ? run('kv', 'readonly', o => o.get(k)) : run('kv', 'readwrite', o => o.put(v, k));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const byId = id => items.find(i => i.id === id);
@@ -102,7 +102,7 @@ let rigs = [], raf = 0, last = 0, bank = 0;
 const rig = () => {
   seen?.disconnect(); rigs = [...document.querySelectorAll('.rail')].map((el, ri) => {
     const sc = el.querySelector('.scroll'), grid = el.classList.contains('grid'), shelf = el.classList.contains('shelf');
-    const r = { sc, grid, shelf, x: 0, vel: 0, pegs: [...sc.children].map((p, i) => ({ p, el: p.firstElementChild, img: p.querySelector('img'), cv: p.querySelector('canvas'), e: 0, s: i * 1.7 + ri, a: calm ? 0 : (i % 2 ? 1 : -1) * (shelf ? 1.5 : 7 + (i * 5 + ri * 3) % 6), v: 0, k: .85 + ((i * 37 + ri * 11) % 10) / 30 })) };
+    const r = { sc, grid, shelf, x: 0, vel: 0, pegs: [...sc.children].map((p, i) => ({ p, i, el: p.firstElementChild, img: p.querySelector('img'), cv: p.querySelector('canvas'), e: 0, s: i * 1.7 + ri, a: calm ? 0 : (i % 2 ? 1 : -1) * (shelf ? 1.5 : 7 + (i * 5 + ri * 3) % 6), v: 0, k: .85 + ((i * 37 + ri * 11) % 10) / 30 })) };
     if (!grid && !shelf) sc.scrollLeft = 78 * Math.min(2, Math.floor((r.pegs.length - 1) / 2));
     r.x = sc.scrollLeft; r.w = sc.clientWidth; r.pegs.forEach(g => g.c = g.p.offsetLeft + g.p.offsetWidth / 2);
     sc.addEventListener('scroll', wake, { passive: true }); pose(r); if (seen) seen.observe(sc); else sc.near = true; return r;
@@ -135,6 +135,7 @@ const tick = now => {
     for (const g of r.pegs) {
       g.v += push * g.k; for (let i = 0; i < n; i++) { g.v += -.017 * g.k * g.a - .035 * g.v; g.a += g.v; }
       if (Math.abs(g.a) > 30) { g.a = Math.sign(g.a) * 30; g.v *= -.3; }
+      const L = r.pegs[g.i - 1]; if (L && !r.shelf && !r.grid && r.sc.near) { const hit = g.a - L.a < -13; if (hit && !g.hit) click(Math.abs(g.v - L.v) / 3); g.hit = hit; }
       if (Math.abs(g.a) > .06 || Math.abs(g.v) > .03) live = true; else g.a = g.v = 0;
       const want = calm || !g.cv ? 0 : Math.abs(g.v) * 3.4 + Math.abs(g.a) * .16; g.e += (want - g.e) * (want > g.e ? .3 : .045) * n; if (g.e > .12) live = true;
     }
@@ -294,6 +295,7 @@ $('eSave').onclick = guard(async () => {
 const drop = async list => {
   const gone = new Set(list.map(i => i.id)); for (const id of gone) await del('items', id); items = items.filter(i => !gone.has(i.id)); fit = without(fit, id => gone.has(id));
   for (const l of [...looks]) { if (!idsOf(l.fit).some(id => gone.has(id))) continue; l.fit = without(l.fit, id => gone.has(id)); if (idsOf(l.fit).length) await put('looks', l); else { await del('looks', l.id); looks = looks.filter(x => x !== l); } }
+  let moved = false; for (const [k, p] of Object.entries(plan)) if (idsOf(p.fit).some(id => gone.has(id))) { moved = true; p.fit = without(p.fit, id => gone.has(id)); if (!idsOf(p.fit).length) delete plan[k]; } if (moved) await savePlan();
   await saveFit(); show(view);
 };
 $('eDel').onclick = guard(async () => { const it = E.it; if (!await ask(`Delete ${it.name}?`, 'It also comes out of any saved looks.', null, 'Delete')) return; $('editor').close(); await drop([it]); toast('Deleted'); });
@@ -301,7 +303,7 @@ $('eDel').onclick = guard(async () => { const it = E.it; if (!await ask(`Delete 
 /* ---------- settings and backup ---------- */
 $('moreBtn').onclick = () => {
   const own = items.filter(i => !i.sample).length; $('mSamples').hidden = own === items.length; $('mBackup').hidden = framed || !db;
-  $('mInfo').textContent = !db ? 'This browser is not letting the closet save, so changes last only until you close it.' : framed ? `${own} of your own pieces. This is the preview, so treat it as a place to play.` : `${own} of your own pieces, stored only on this device. Save a backup file now and then, in Files or iCloud Drive.`; drawFig(); $('more').showModal();
+  $('mInfo').textContent = !db ? 'This browser is not letting the closet save, so changes last only until you close it.' : framed ? `${own} of your own pieces. This is the preview, so treat it as a place to play.` : `${own} of your own pieces, stored only on this device. Save a backup file now and then, in Files or iCloud Drive.`; drawFig(); drawStyle(); $('more').showModal();
 };
 const drawFig = () => { $('figOn').setAttribute('aria-pressed', shape.on); $('figSet').hidden = !shape.on; $('figSh').value = shape.sh; $('figWa').value = shape.wa; $('figHi').value = shape.hi; };
 const setFig = guard(async () => { await kv('shape', shape); drawFig(); if (view !== 'closet') show(view); });
@@ -313,11 +315,11 @@ let backup = null;
 $('mExport').onclick = guard(async () => {
   const b = $('mExport');
   if (!backup) { b.textContent = 'Packing…'; const out = []; try { for (const i of items) out.push({ ...i, front: i.front instanceof Blob ? await toUrl(i.front) : i.front, back: i.back instanceof Blob ? await toUrl(i.back) : i.back }); } finally { b.textContent = 'Save a backup file'; }
-    backup = new File([JSON.stringify({ app: 'my-closet', v: 1, items: out, looks, fit })], `my-closet-${today()}.json`, { type: 'application/json' }); }
+    backup = new File([JSON.stringify({ app: 'my-closet', v: 1, items: out, looks, fit, plan, trips, shape, style: look0 })], `my-closet-${today()}.json`, { type: 'application/json' }); }
   const f = backup;
-  if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) { if (e.name === 'NotAllowedError') { b.textContent = 'Backup ready, tap to save'; return; } if (e.name !== 'AbortError') throw e; } }
+  if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) { if (e.name === 'NotAllowedError') { b.textContent = 'Backup ready, tap to save'; return; } if (e.name === 'AbortError') { b.textContent = 'Save a backup file'; return; } throw e; } }
   else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }
-  backup = null; b.textContent = 'Save a backup file';
+  backup = null; b.textContent = 'Save a backup file'; await backedUp();
 });
 $('mImport').onchange = guard(async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return; let d; try { d = JSON.parse(await f.text()); } catch { d = null; }
@@ -326,7 +328,7 @@ $('mImport').onchange = guard(async e => {
   const pic = async s => typeof s !== 'string' ? null : /^data:image\/(webp|png|jpeg);base64,/.test(s) ? new Blob([Uint8Array.from(atob(s.split(',')[1]), c => c.charCodeAt(0))], { type: s.slice(5, s.indexOf(';')) }) : /^img\/[a-z-]+\.webp$/.test(s) ? s : null;
   for (const i of d.items) { const it = { ...i, id: String(i.id), front: await pic(i.front), back: await pic(i.back), worn: Array.isArray(i.worn) ? i.worn : [], ratio: +i.ratio || 1, cat: cat(i.cat).id, waist: +i.waist || undefined, k: +i.k || undefined, dx: +i.dx || undefined, dy: +i.dy || undefined, seasons: [].concat(i.seasons || []).filter(k => SEASONS.some(s => s[0] === k)), occ: [].concat(i.occ || []).filter(k => OCCS.some(s => s[0] === k)) }; if (it.front) await put('items', it); }
   for (const l of d.looks || []) if (l?.fit) await put('looks', { ...l, id: String(l.id), fit: tidyFit(l.fit), worn: Array.isArray(l.worn) ? l.worn : [] });
-  await load(); $('more').close(); show('closet'); toast('Backup restored');
+  await load(); await readPlans(d); for (const k of ['wall', 'rail', 'hang']) if (typeof d.style?.[k] === 'string') look0[k] = d.style[k]; if (d.style) { applyStyle(); await kv('style', look0); } for (const k of ['sh', 'wa', 'hi']) if (+d.shape?.[k]) shape[k] = +d.shape[k]; await kv('shape', shape); await backedUp(); $('more').close(); show('closet'); toast('Backup restored');
 });
 
 const RATIO = /*ratios*/{"blazer":1.019,"blouse":1.037,"boots":1.393,"breton":1.031,"cami":0.538,"denimjacket":1.076,"hat":2.105,"heels":2.018,"jeans":0.415,"loafers":2.795,"mini":0.91,"minibag":0.928,"puffer":1.117,"skirt":0.714,"slip":0.395,"sneakers":2.383,"sundress":0.596,"sunnies":3.063,"sweater":1.031,"tee":1.022,"tote":0.829,"trench":0.768,"trousers":0.474,"wrap":0.745}/*end*/;
