@@ -9,12 +9,30 @@ const applyStyle = () => {
 const swatch = (l, on, k) => l.map(([id, n, a]) => `<button class="dot" data-set="${k}" data-v="${id}" aria-label="${n}" aria-pressed="${on === id}"><i style="--c:${a}"></i></button>`).join('');
 const drawStyle = () => { $('sWall').innerHTML = swatch(WALLS, look0.wall, 'wall'); $('sRail').innerHTML = swatch(RAILS, look0.rail, 'rail'); $('sHang').innerHTML = swatch(RAILS, look0.hang, 'hang'); $('sSound').setAttribute('aria-pressed', look0.sound); };
 for (const id of ['sWall', 'sRail', 'sHang']) $(id).onclick = guard(async e => { const b = e.target.closest('button'); if (!b) return; look0[b.dataset.set] = b.dataset.v; applyStyle(); drawStyle(); await kv('style', look0); });
-$('sSound').onclick = guard(async () => { look0.sound = !look0.sound; drawStyle(); if (look0.sound) { wakeAudio(); click(1); } await kv('style', look0); });
+$('sSound').onclick = guard(async () => { look0.sound = !look0.sound; drawStyle(); if (look0.sound) { wakeAudio(); sound('done'); } await kv('style', look0); });
 
-let audio = null, quiet = 0; const wakeAudio = () => { if (!look0.sound) return; try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch { audio = null; } };
+/* ---------- sound: short, quiet and made on the phone, so there are no files to load ---------- */
+let audio = null, quiet = 0;
+// 'ambient' mixes with music that is already playing and follows the iPhone's silent switch.
+const wakeAudio = () => { if (!look0.sound) return; try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; audio ||= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume().catch(() => {}); } catch { audio = null; } };
 addEventListener('pointerup', wakeAudio);
-// A short wooden tick: two quickly fading tones, a little different each time.
-const click = force => {
-  const now = performance.now(); if (!audio || audio.state !== 'running' || !look0.sound || now < quiet) return; quiet = now + 55; const t = audio.currentTime, v = Math.min(1, force) * .05;
-  for (const [f, g, d] of [[1500 + Math.random() * 500, 1, .035], [3900 + Math.random() * 700, .35, .02]]) { const o = audio.createOscillator(), a = audio.createGain(); o.type = 'triangle'; o.frequency.value = f; a.gain.setValueAtTime(v * g, t); a.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(a).connect(audio.destination); o.start(t); o.stop(t + d + .01); }
+const fade = (c, t, v, up, len) => { const g = c.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v * 1.6, t + up); g.gain.exponentialRampToValueAtTime(.0001, t + len); g.connect(c.destination); return g; };
+const tone = (c, t, f, v, len, type = 'sine', to) => { const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len); o.connect(fade(c, t, v, .004, len)); o.start(t); o.stop(t + len + .02); };
+// Cloth: soft noise through a filter that sweeps as the fabric moves.
+const cloth = (c, t, v, len, from, to) => { const n = c.createBufferSource(), b = c.createBuffer(1, Math.ceil(c.sampleRate * (len + .02)), c.sampleRate), d = b.getChannelData(0), f = c.createBiquadFilter(); let y = 0; for (let i = 0; i < d.length; i++) { y = y * .55 + (Math.random() * 2 - 1) * .45; d[i] = y; } n.buffer = b; f.type = 'bandpass'; f.Q.value = .7; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + len); n.connect(f).connect(fade(c, t, v, len * .35, len)); n.start(t); };
+const SOUNDS = {
+  tick: (c, t, k) => { tone(c, t, 1500 + Math.random() * 500, .05 * k, .035, 'triangle'); tone(c, t, 3900 + Math.random() * 700, .017 * k, .02, 'triangle'); },
+  turn: (c, t, k) => cloth(c, t, .11 * k, .3, 700, 2300),
+  off: (c, t) => cloth(c, t, .08, .2, 1800, 600),
+  land: (c, t) => { tone(c, t, 340, .075, .12, 'sine', 170); cloth(c, t, .08, .13, 1300, 480); },
+  mix: (c, t) => { for (let i = 0; i < 4; i++) { cloth(c, t + i * .075, .07, .12, 900 + i * 260, 1700 + i * 300); tone(c, t + i * .075, 1300 + i * 170, .018, .03, 'triangle'); } },
+  ready: (c, t) => { tone(c, t, 1046.5, .045, .5); tone(c, t, 2093, .012, .28); },
+  done: (c, t) => { tone(c, t, 659.3, .045, .34); tone(c, t + .1, 987.8, .045, .55); tone(c, t + .1, 1975.5, .01, .3); },
 };
+const last0 = {};
+const sound = (name, k = 1, gap = 90) => {
+  if (!look0.sound || !audio) return; const now = performance.now(); if (now - (last0[name] || -1e4) < gap) return; last0[name] = now; const go = () => SOUNDS[name](audio, audio.currentTime + .005, k);
+  // The very first tap also starts the audio, which takes a moment; a sound that would come late is dropped.
+  if (audio.state === 'running') go(); else audio.resume().then(() => performance.now() - now < 250 && go()).catch(() => {});
+};
+const click = force => sound('tick', Math.min(1, force), 55);

@@ -57,10 +57,10 @@ $('today').onclick = guard(async e => {
   if (b.parentNode.id === 'warm') { warmth = b.dataset.k; await kv('warmth', { day: d, k: warmth }); return drawToday(); }
   if (b.parentNode.id === 'occRow') { going = b.dataset.k; const l = $('occRow').scrollLeft; await drawToday(); $('occRow').scrollLeft = l; return; }
   const what = b.dataset.do;
-  if (what === 'add') return openEditor(); if (what === 'fresh') { await makePicks(picks.list); return drawToday(); }
+  if (what === 'add') return openEditor(); if (what === 'fresh') { sound('mix'); await makePicks(picks.list); return drawToday(); }
   if (what === 'edit') { fit = tidyFit(f); await saveFit(); return show('outfit'); }
   if (what === 'swap') { if (now.worn) await markLook(now, d, false); delete plan[d]; await savePlan(); return drawToday(); }
-  if (what === 'wear') { const p = { ...(now || {}), fit: tidyFit(f), worn: true }; plan[d] = p; await savePlan(); await markLook(p, d, true); toast('Marked as worn today'); drawToday(); }
+  if (what === 'wear') { const p = { ...(now || {}), fit: tidyFit(f), worn: true }; plan[d] = p; await savePlan(); await markLook(p, d, true); sound('done'); toast('Marked as worn today'); drawToday(); }
 });
 const markLook = async (p, day, on) => { await setWorn(p.fit, day, on); const l = p.look && looks.find(x => x.id === p.look); if (l) { l.worn = on ? [...new Set([...l.worn, day])].sort() : l.worn.filter(x => x !== day); await put('looks', l); } };
 
@@ -71,7 +71,7 @@ const planDay = day => {
   $('shBody').onclick = guard(async e => {
     const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a, l = looks.find(x => x.id === b.dataset.look), was = plan[day]; if (was?.worn) await markLook(was, day, false);
     if (a === 'none') delete plan[day]; else { const near = Object.entries(plan).filter(([k]) => k !== day && k >= addDays(day, -3) && k <= addDays(day, 3)).map(([, v]) => v.fit), f = l ? l.fit : a === 'fit' ? fit : suggest({ temp: tempOn(day), wet: wetOn(day), skip: was ? [was.fit, ...near] : near }); if (!f) return toast('Add some clothes first'); plan[day] = { fit: tidyFit(f), ...(l ? { look: l.id } : {}) }; }
-    await savePlan(); if (a === 'auto') planDay(day); else d.close(); drawToday();
+    await savePlan(); sound(a === 'auto' ? 'mix' : a === 'none' ? 'off' : 'land'); if (a === 'auto') planDay(day); else d.close(); drawToday();
   });
   d.onclose = null; if (!d.open) d.showModal();
 };
@@ -86,7 +86,7 @@ const newTrip = () => {
     const c = e.target.closest('#tTemp button'); if (c) { [...$('tTemp').children].forEach(b => b.setAttribute('aria-pressed', b === c)); return; } if (e.target.id !== 'tGo') return;
     const from = $('tFrom').value; if (!/^\d{4}-\d\d-\d\d$/.test(from)) return toast('Choose the first day'); const temp = $('tTemp').querySelector('[aria-pressed=true]')?.dataset.k || seasonNow();
     const t = { id: uid(), name: $('tName').value.trim() || 'Trip', from, days: lim(Math.round(+$('tDays').value) || 1, 1, 21), temp, fits: {}, more: [], notes: ['Underwear', 'Sleepwear', 'Toiletries', 'Phone charger'], done: {} };
-    fillTrip(t); trips.push(t); trips.sort((a, b) => a.from < b.from ? -1 : 1); await saveTrips(); openTrip(t.id); drawToday();
+    fillTrip(t); sound('done'); trips.push(t); trips.sort((a, b) => a.from < b.from ? -1 : 1); await saveTrips(); openTrip(t.id); drawToday();
   });
   d.onclose = null; d.showModal();
 };
@@ -103,7 +103,7 @@ const openTrip = id => {
     else if (b.id === 'packAdd') { const n = $('packNew').value.trim(); if (!n) return; if (!t.notes.includes(n)) t.notes.push(n); } else if (b.id === 'tripDel') { if (!await ask('Delete this trip?', 'The clothes stay in the closet.', null, 'Delete')) return; trips = trips.filter(x => x !== t); await saveTrips(); d.close(); return drawToday(); }
     await saveTrips(); openTrip(id); drawToday();
   });
-  $('shBody').onchange = guard(async e => { const k = e.target.dataset.k; if (!k) return; t.done[k] = e.target.checked; await saveTrips(); openTrip(id); drawToday(); });
+  $('shBody').onchange = guard(async e => { const k = e.target.dataset.k; if (!k) return; t.done[k] = e.target.checked; sound('tick', 1); await saveTrips(); openTrip(id); drawToday(); });
   d.onclose = null; if (!d.open) d.showModal(); d.scrollTop = y;
 };
 $('shClose').onclick = () => $('sheet').close(); $('sheet').addEventListener('close', () => { $('shBody').onchange = null; });
@@ -112,7 +112,7 @@ $('shClose').onclick = () => $('sheet').close(); $('sheet').addEventListener('cl
 let unsaved = 0, saved = 0, snooze = 0; // changes to her own things since the last backup, when that was, when she tapped Later
 const needBackup = () => !framed && db && items.some(i => !i.sample) && Date.now() - snooze > 6048e5 && (unsaved >= 10 || unsaved > 0 && saved && Date.now() - saved > 30 * 864e5);
 const changed = () => { unsaved++; kv('unsaved', unsaved).catch(() => {}); };
-const backedUp = async () => { unsaved = 0; saved = Date.now(); await kv('unsaved', 0); await kv('saved', saved); if (view === 'today') drawToday(); };
+const backedUp = async () => { sound('done'); unsaved = 0; saved = Date.now(); await kv('unsaved', 0); await kv('saved', saved); if (view === 'today') drawToday(); };
 const loadToday = async () => {
   const cut = addDays(today(), -30), okDay = k => /^\d{4}-\d\d-\d\d$/.test(k); plan = Object.fromEntries(Object.entries(await kv('plan') || {}).filter(([k, v]) => okDay(k) && k >= cut && v?.fit).map(([k, v]) => [k, { ...v, fit: tidyFit(v.fit) }]));
   trips = (await kv('trips') || []).filter(t => t && okDay(t.from) && addDays(t.from, t.days) >= addDays(today(), -14)); city = await kv('city') || null; sky = await kv('sky') || null; picks = await kv('picks') || null; if (picks) picks.list = picks.list.map(tidyFit); const w = await kv('warmth'); warmth = w?.day === today() ? w.k : '';

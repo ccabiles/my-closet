@@ -199,30 +199,30 @@ const drawDetail = () => {
 };
 const openDetail = (id, from) => {
   cur = id; if (!shown.includes(id)) shown = items.map(i => i.id); const box = from?.getBoundingClientRect(); drawDetail(); $('detail').showModal(); $('dBack').focus({ preventScroll: true });
-  document.documentElement.style.overflow = 'hidden'; S = { y: -340, v: 0, to: 0, z: 0, zv: 0, e: 0, hold: false }; spinGo();
+  document.documentElement.style.overflow = 'hidden'; sound('turn'); S = { y: -340, v: 0, to: 0, z: 0, zv: 0, e: 0, hold: false }; spinGo();
   if (box && !calm) { const m = $('mover'), t = m.getBoundingClientRect(), k = box.height / t.height; m.animate([{ transform: `translate(${box.x + box.width / 2 - t.x - t.width / 2}px,${box.y + box.height / 2 - t.y - t.height / 2}px) scale(${k})` }, { transform: 'none' }], { duration: 620, easing: 'cubic-bezier(.2,.9,.25,1.08)' }); }
 };
 $('detail').onclose = () => { document.documentElement.style.overflow = ''; if (view === 'closet') { const p = document.querySelector(`.peg[data-id="${cur}"]`); if (p) nudge(p); } };
-const step = n => { const i = shown.indexOf(cur); cur = shown[(i + n + shown.length) % shown.length]; drawDetail(); S = { y: n * -170, v: 0, to: 0, z: n * 9, zv: 0, e: 8, hold: false }; spinGo(); const t = $('tag'); t.style.animation = 'none'; t.offsetWidth; t.style.animation = ''; };
+const step = n => { const i = shown.indexOf(cur); cur = shown[(i + n + shown.length) % shown.length]; drawDetail(); sound('turn', .8); S = { y: n * -170, v: 0, to: 0, z: n * 9, zv: 0, e: 8, hold: false }; spinGo(); const t = $('tag'); t.style.animation = 'none'; t.offsetWidth; t.style.animation = ''; };
 $('dPrev').onclick = () => step(-1); $('dNext').onclick = () => step(1); $('dBack').onclick = () => $('detail').close();
 $('detail').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
 { let p = null; const t = $('turn');
   t.onpointerdown = e => { p = { x: e.clientX, x0: e.clientX, v: 0 }; S.hold = true; S.v = 0; t.setPointerCapture(e.pointerId); spinGo(); };
   t.onpointermove = e => { if (!p) return; const d = e.clientX - p.x; p.x = e.clientX; p.v = d; S.y += d * .8; S.zv += d * -.012; };
-  const up = () => { if (!p) return; const tap = Math.abs(p.x - p.x0) < 6; S.hold = false; S.to = tap ? (Math.round(S.y / 180) + 1) * 180 : Math.round((S.y + p.v * 9) / 180) * 180; S.v = tap ? 0 : p.v * .8; if (tap) S.zv += .9; p = null; spinGo(); };
+  const up = () => { if (!p) return; const tap = Math.abs(p.x - p.x0) < 6; S.hold = false; S.to = tap ? (Math.round(S.y / 180) + 1) * 180 : Math.round((S.y + p.v * 9) / 180) * 180; S.v = tap ? 0 : p.v * .8; if (tap) S.zv += .9; if (tap || Math.abs(p.v) > 5) sound('turn', tap ? 1 : lim(Math.abs(p.v) / 18, .4, 1)); p = null; spinGo(); };
   t.onpointerup = t.onpointercancel = up; }
 $('dWore').onclick = guard(async () => { const it = byId(cur), d = today(); it.worn = it.worn?.includes(d) ? it.worn.filter(x => x !== d) : [...(it.worn || []), d].sort(); await put('items', it); drawDetail(); });
 $('dEdit').onclick = () => { const id = cur; $('detail').close(); openEditor(byId(id)); };
 $('dAdd').onclick = guard(async () => {
   const it = byId(cur), was = has(fit, cur), img = $('spin').querySelector('.face img').getBoundingClientRect();
-  if (was) { takeOff(cur); await saveFit(); drawDetail(); return; }
+  if (was) { sound('off'); takeOff(cur); await saveFit(); drawDetail(); return; }
   wear(it); await saveFit(false); $('detail').close(); await fly(src(it), img); drawCount(); toast(`${it.name} is in your outfit`);
 });
 const fly = (url, a) => {
   const b = document.querySelector('[data-view=outfit]'), r = b.getBoundingClientRect(); if (calm) return Promise.resolve();
   const i = new Image(); i.src = url; i.className = 'fly'; i.style.cssText = `left:${a.x}px;top:${a.y}px;width:${a.width}px;height:${a.height}px`; document.body.append(i);
   const x = r.x + r.width / 2 - a.x - a.width / 2, y = r.y + 16 - a.y - a.height / 2;
-  return i.animate([{ transform: 'none' }, { transform: `translate(${x * .3}px,-40px) scale(.6) rotate(-10deg)`, offset: .35, easing: 'ease-in' }, { transform: `translate(${x}px,${y}px) scale(.05) rotate(24deg)` }], { duration: 650, easing: 'ease-out' }).finished.catch(() => {}).then(() => { i.remove(); b.animate([{ transform: 'none' }, { transform: 'scale(1.18,.86)' }, { transform: 'scale(.94,1.08)' }, { transform: 'none' }], { duration: 380 }); });
+  return i.animate([{ transform: 'none' }, { transform: `translate(${x * .3}px,-40px) scale(.6) rotate(-10deg)`, offset: .35, easing: 'ease-in' }, { transform: `translate(${x}px,${y}px) scale(.05) rotate(24deg)` }], { duration: 650, easing: 'ease-out' }).finished.catch(() => {}).then(() => { i.remove(); sound('land'); b.animate([{ transform: 'none' }, { transform: 'scale(1.18,.86)' }, { transform: 'scale(.94,1.08)' }, { transform: 'none' }], { duration: 380 }); });
 };
 
 /* ---------- add and edit ---------- */
@@ -256,7 +256,7 @@ const recut = () => {
 const findClothes = async () => {
   const mine = E, c = $('cut'); c.width = E.base.width; c.height = E.base.height; c.getContext('2d').drawImage(E.base, 0, 0);
   const say = t => { if (E === mine) $('cutMsg').textContent = t; }; say('Cutting it out…'); E.busy = true; $('cutWrap').classList.add('busy'); $('eSave').disabled = true;
-  try { E.mask = await Cutout.find(E.base, p => say(p < 1 ? `Getting the cutout tool ready, ${Math.round(p * 100)}%. This happens once.` : 'Cutting it out…')); }
+  try { E.mask = await Cutout.find(E.base, p => say(p < 1 ? `Getting the cutout tool ready, ${Math.round(p * 100)}%. This happens once.` : 'Cutting it out…')); sound('ready'); }
   catch (e) { if (E !== mine) throw e; console.warn('cutout model', e); mine.mask = null; }
   finally { mine.busy = false; if (E === mine) { $('cutWrap').classList.remove('busy'); $('eSave').disabled = false; } }
 };
@@ -294,6 +294,7 @@ $('eSave').onclick = guard(async () => {
     it.back = E.back || null; it.cat = E.cat; it.color = E.color || 'White'; it.seasons = E.seasons; it.occ = E.occ; if (!old || E.newFront || old.cat !== it.cat) it.waist = await waistOf(it); it.note = $('eNote').value.trim(); it.brand = $('eBrand').value.trim(); it.size = $('eSize').value.trim(); it.name = $('eName').value.trim() || `${it.color} ${it.cat === 'shoes' ? 'shoes' : cat(it.cat).one}`;
     await put('items', it); if (old) { items[items.indexOf(old)] = it; if (old.cat !== it.cat && has(fit, it.id)) { takeOff(it.id); await saveFit(); } } else items.unshift(it);
     navigator.storage?.persist?.().catch(() => {}); 
+    sound('land');
     if (E.queue.length) { toast(`${it.name} added to the closet`); await nextPhoto(); } else { $('editor').close(); toast(old ? 'Saved' : `${it.name} added to the closet`); }
     if (only) only = it.cat; if (view === 'closet') drawCloset(); else show(view);
   } finally { b.disabled = false; }

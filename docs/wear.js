@@ -110,16 +110,16 @@ $('going').onclick = e => { const b = e.target.closest('button'); if (b) { going
 $('slots').onclick = e => { const b = e.target.closest('button'); if (b) { slot = b.dataset.cat; sel = null; keepScroll(() => drawOutfit()); $('tray').scrollLeft = 0; } };
 $('tray').onclick = guard(async e => {
   const b = e.target.closest('button'); if (!b) return; const id = b.dataset.id, on = [].concat(fit[slot] || []).includes(id), from = b.querySelector('img').getBoundingClientRect(); sel = null;
-  if (on) takeOff(id); else slot = wear(byId(id), slot); keepScroll(() => drawOutfit()); if (!on) flyOn(id, from); await saveFit();
+  if (on) { takeOff(id); sound('off'); } else slot = wear(byId(id), slot); keepScroll(() => drawOutfit()); if (!on) flyOn(id, from); await saveFit();
 });
 // A picked piece flies from the tray to its place on the figure.
 const flyOn = (id, a) => {
-  const p = $('stage').querySelector(`button[data-id="${CSS.escape(id)}"]`); if (!p || calm) return; const b = p.getBoundingClientRect(), k = Math.min(a.width / b.width, a.height / b.height), x = a.x + a.width / 2 - b.x - b.width / 2, y = a.y + a.height / 2 - b.y - b.height / 2;
+  const p = $('stage').querySelector(`button[data-id="${CSS.escape(id)}"]`); if (!p) return; if (calm) return sound('land'); setTimeout(() => sound('land'), 380); const b = p.getBoundingClientRect(), k = Math.min(a.width / b.width, a.height / b.height), x = a.x + a.width / 2 - b.x - b.width / 2, y = a.y + a.height / 2 - b.y - b.height / 2;
   p.style.zIndex = 90; p.animate([{ transform: `translate(${x}px,${y}px) scale(${k})` }, { transform: `translate(${x * .25}px,${y * .2 - 30}px) scale(${(1 + k) / 2}) rotate(-7deg)`, offset: .5 }, { transform: 'translateY(4px) rotate(2deg)', offset: .85 }, { transform: 'none' }], { duration: 480, easing: 'ease-out' }).finished.catch(() => {}).then(() => { if (p.isConnected) keepScroll(() => drawOutfit()); });
 };
 $('tweak').onclick = guard(async e => {
   const t = e.target.closest('button')?.dataset.t, it = byId(sel), s = $('tweak').dataset.slot; if (!t || !it) return;
-  if (t === 'done') sel = null; else if (t === 'off') { takeOff(sel); sel = null; } else if (t === 'tuck') fit.tuck = !fit.tuck; else if (t === 'shut') fit.shut = fit.shut?.includes(s) ? fit.shut.filter(x => x !== s) : [...(fit.shut || []), s];
+  if (t === 'done') sel = null; else if (t === 'off') { sound('off'); takeOff(sel); sel = null; } else if (t === 'tuck') fit.tuck = !fit.tuck; else if (t === 'shut') fit.shut = fit.shut?.includes(s) ? fit.shut.filter(x => x !== s) : [...(fit.shut || []), s];
   else { if (t === 'reset') { delete it.k; delete it.dx; delete it.dy; } else it.k = +lim((it.k || 1) * (t === 'more' ? 1.06 : .943), .5, 2).toFixed(3); await put('items', it); }
   drawOutfit(); await saveFit();
 });
@@ -130,15 +130,15 @@ $('tweak').onclick = guard(async e => {
   st.addEventListener('pointercancel', () => { d = null; });
   st.onclick = e => { const p = e.target.closest('button.piece'); if (p) { if (p.dataset.id !== sel) { sel = p.dataset.id; slot = p.dataset.slot; keepScroll(() => drawOutfit()); $('slots').querySelector('[aria-pressed=true]').scrollIntoView({ block: 'nearest', inline: 'center' }); } } else if (sel) { sel = null; keepScroll(() => drawOutfit()); } }; }
 $('clear').onclick = guard(async () => { fit = {}; drawOutfit(); await saveFit(); });
-$('surprise').onclick = guard(async () => { const f = suggest({ skip: [fit] }); if (!f) return toast('Add some clothes first'); fit = f; sel = null; drawOutfit(true); await saveFit(); });
-$('saveLook').onclick = guard(async () => { const n = await ask('Name this look', '', `Look ${looks.length + 1}`, 'Save'); if (!n) return; const l = { id: uid(), name: n, fit: tidyFit(fit), worn: [], made: Date.now() }; await put('looks', l); looks.unshift(l); toast(`${n} is saved in Looks`); });
+$('surprise').onclick = guard(async () => { const f = suggest({ skip: [fit] }); if (!f) return toast('Add some clothes first'); sound('mix'); fit = f; sel = null; drawOutfit(true); await saveFit(); });
+$('saveLook').onclick = guard(async () => { const n = await ask('Name this look', '', `Look ${looks.length + 1}`, 'Save'); if (!n) return; const l = { id: uid(), name: n, fit: tidyFit(fit), worn: [], made: Date.now() }; await put('looks', l); looks.unshift(l); sound('done'); toast(`${n} is saved in Looks`); });
 
 /* ---------- Looks screen ---------- */
 let look = null;
 const drawLooks = () => $('lookGrid').innerHTML = looks.map(l => `<button class="look" data-id="${esc(l.id)}"><div class="stage">${board(l.fit)}</div><strong>${esc(l.name)}</strong><small>${wornText(l.worn)}</small></button>`).join('') || '<div class="empty"><h2>No saved looks yet</h2><p>Put an outfit together and tap Save look to keep it here.</p><button class="main" id="goFit">Make an outfit</button></div>';
 $('lookGrid').onclick = e => { if (e.target.id === 'goFit') return show('outfit'); const b = e.target.closest('.look'); if (!b) return; look = looks.find(l => l.id === b.dataset.id); drawLook(); $('lookBox').showModal(); };
 const drawLook = () => { $('lName').textContent = look.name; $('lStage').innerHTML = board(look.fit); $('lSub').textContent = wornText(look.worn); $('lWear').textContent = look.worn.includes(today()) ? 'Not wearing it after all' : 'Wearing this today'; };
-$('lWear').onclick = guard(async () => { const d = today(), off = look.worn.includes(d); look.worn = off ? look.worn.filter(x => x !== d) : [...look.worn, d].sort(); await put('looks', look); await setWorn(look.fit, d, !off); drawLook(); drawLooks(); });
+$('lWear').onclick = guard(async () => { const d = today(), off = look.worn.includes(d); look.worn = off ? look.worn.filter(x => x !== d) : [...look.worn, d].sort(); await put('looks', look); await setWorn(look.fit, d, !off); if (!off) sound('done'); drawLook(); drawLooks(); });
 $('lLoad').onclick = guard(async () => { fit = without(look.fit, id => !byId(id)); await saveFit(); $('lookBox').close(); show('outfit'); });
 $('lDel').onclick = guard(async () => { if (!await ask('Delete this look?', 'The clothes stay in the closet.', null, 'Delete')) return; await del('looks', look.id); looks = looks.filter(l => l !== look); $('lookBox').close(); drawLooks(); });
 $('lClose').onclick = () => $('lookBox').close();
