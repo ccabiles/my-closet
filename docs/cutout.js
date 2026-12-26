@@ -1,5 +1,30 @@
-// Turns a photo into a cutout: everything connected to the photo's edges that looks like the edges is removed.
+// Turns a photo into a cutout. A small on-device model finds the clothes; if it can't run, the plain background
+// around the photo's edges is removed instead.
 const Cutout = {
+  // Loads the model once and keeps it until free(). say(fraction) reports the first download.
+  find(src, say = () => {}) {
+    if (!this.w) { this.w = new Worker(new URL('ai/worker.js', document.baseURI), { type: 'module' }); this.jobs = new Map(); this.n = 0;
+      const fail = m => { for (const j of this.jobs.values()) j.no(new Error(m)); this.jobs.clear(); this.w?.terminate(); this.w = null; };
+      this.w.onerror = e => fail(e.message || 'worker'); this.w.onmessage = ({ data: d }) => { if (d.progress !== undefined) { for (const j of this.jobs.values()) j.say(d.progress); return; } const j = this.jobs.get(d.id); this.jobs.delete(d.id); if (j) d.error ? j.no(new Error(d.error)) : j.ok(d.mask); }; }
+    const c = document.createElement('canvas'); c.width = c.height = 320; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, 320, 320); x.drawImage(src, 0, 0, 320, 320);
+    const px = x.getImageData(0, 0, 320, 320).data, id = ++this.n;
+    return new Promise((ok, no) => { this.jobs.set(id, { ok, no, say }); this.w.postMessage({ id, px }); }).then(m => this.fit(src, m));
+  },
+  free() { this.w?.terminate(); this.w = null; if (this.jobs) { for (const j of this.jobs.values()) j.no(new Error('closed')); this.jobs.clear(); } },
+  // Enlarges the 320 px mask to the photo and snaps its edge to the photo's own edges (a guided filter).
+  fit(src, m) {
+    const w = src.width, h = src.height, n = w * h, d = src.getContext('2d').getImageData(0, 0, w, h).data, I = new Float32Array(n), p = new Float32Array(n);
+    for (let y = 0; y < h; y++) { const v = Math.max(0, Math.min(319, (y + .5) * 320 / h - .5)), y0 = v | 0, y1 = Math.min(319, y0 + 1), fy = v - y0;
+      for (let x = 0; x < w; x++) { const u = Math.max(0, Math.min(319, (x + .5) * 320 / w - .5)), x0 = u | 0, x1 = Math.min(319, x0 + 1), fx = u - x0, i = y * w + x;
+        p[i] = (m[y0 * 320 + x0] * (1 - fx) + m[y0 * 320 + x1] * fx) * (1 - fy) + (m[y1 * 320 + x0] * (1 - fx) + m[y1 * 320 + x1] * fx) * fy; I[i] = (.3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2]) / 255; } }
+    const R = Math.max(3, Math.round(Math.max(w, h) / 180)), t = new Float32Array(n);
+    const box = a => { const o = new Float32Array(n);
+      for (let y = 0; y < h; y++) { let s = 0; const b = y * w; for (let x = -R; x < w; x++) { if (x + R < w) s += a[b + x + R]; if (x - R > 0) s -= a[b + x - R - 1]; if (x >= 0) t[b + x] = s / (Math.min(w - 1, x + R) - Math.max(0, x - R) + 1); } }
+      const s = new Float32Array(w); for (let y = -R; y < h; y++) { if (y + R < h) for (let x = 0; x < w; x++) s[x] += t[(y + R) * w + x]; if (y - R > 0) for (let x = 0; x < w; x++) s[x] -= t[(y - R - 1) * w + x]; if (y >= 0) { const k = 1 / (Math.min(h - 1, y + R) - Math.max(0, y - R) + 1); for (let x = 0; x < w; x++) o[y * w + x] = s[x] * k; } } return o; };
+    const mI = box(I), mp = box(p), c1 = box(I.map((v, i) => v * p[i])), c2 = box(I.map(v => v * v)), a = new Float32Array(n), b = new Float32Array(n);
+    for (let i = 0; i < n; i++) { a[i] = (c1[i] - mI[i] * mp[i]) / (c2[i] - mI[i] * mI[i] + 1e-3); b[i] = mp[i] - a[i] * mI[i]; }
+    const A = box(a), B = box(b); for (let i = 0; i < n; i++) p[i] = Math.max(0, Math.min(1, A[i] * I[i] + B[i])); return p;
+  },
   async load(blob, max = 900) {
     const img = new Image(), u = URL.createObjectURL(blob);
     try { img.src = u; await img.decode(); } finally { setTimeout(() => URL.revokeObjectURL(u), 5000); }
@@ -17,13 +42,13 @@ const Cutout = {
     for (let i = 3; i < d.length; i += 4) if (d[i] < 128) n++;
     return n > d.length / 4 * .02;
   },
-  // taps: [x, y] points, in photo pixels, that the person marked as background
-  remove(src, amount, taps = []) {
+  // taps: [x, y, back] in photo pixels: background to erase, or with back set, clothes to put back
+  remove(src, amount, taps = [], mask = null) {
     const w = src.width, h = src.height, n = w * h, out = document.createElement('canvas'); out.width = w; out.height = h;
     const im = src.getContext('2d').getImageData(0, 0, w, h), d = im.data, L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n);
     for (let i = 0, j = 0; i < n; i++, j += 4) { const r = d[j], g = d[j + 1], b = d[j + 2]; L[i] = (.3 * r + .59 * g + .11 * b) * .75; A[i] = (r - g) * .9; B[i] = ((r + g) / 2 - b) * .7; }
     const seen = new Uint8Array(n), q = new Int32Array(n), T = amount * amount;
-    const flood = (starts, refs, reach) => {
+    const floodT = (T, starts, refs, reach) => {
       let a = 0, z = 0; for (const s of starts) if (!seen[s]) { seen[s] = 1; q[z++] = s; }
       while (a < z) {
         const i = q[a++], x = i % w;
@@ -35,13 +60,21 @@ const Cutout = {
         }
       }
     };
+    const flood = (...a) => floodT(T, ...a);
     // The typical colours along each edge of the photo stand for the background.
     const edge = [[], [], [], []]; for (let x = 0; x < w; x++) { edge[0].push(x); edge[1].push(n - w + x); } for (let y = 0; y < h; y++) { edge[2].push(y * w); edge[3].push(y * w + w - 1); }
     const mid = (a, V) => a.map(i => V[i]).sort((p, r) => p - r)[a.length >> 1];
     const refs = edge.map(e => [mid(e, L), mid(e, A), mid(e, B)]);
     const near = i => refs.some(r => (L[i] - r[0]) ** 2 * .55 + (A[i] - r[1]) ** 2 + (B[i] - r[2]) ** 2 < T * 1.5);
-    flood(edge.flat().filter(near), refs, 3);
-    for (const [x, y] of taps) { const i = Math.min(h - 1, y | 0) * w + Math.min(w - 1, x | 0); flood([i], [[L[i], A[i], B[i]]], 2); }
+    const soft = mask && new Float32Array(n);
+    if (mask) { const at = Math.max(.12, Math.min(.92, .5 + (amount - 22) / 90)), lo = at - .12, hi = at + .12; for (let i = 0; i < n; i++) { const v = Math.max(0, Math.min(1, (mask[i] - lo) / (hi - lo))); soft[i] = v; if (!v) seen[i] = 1; } }
+    else flood(edge.flat().filter(near), refs, 3);
+    const TT = mask ? 18 * 18 : T;
+    for (const [x, y, back] of taps) {
+      const i = Math.min(h - 1, y | 0) * w + Math.min(w - 1, x | 0), old = back && seen.slice(), all = TT; if (back) for (let j = 0; j < n; j++) seen[j] ^= 1;
+      floodT(all, [i], [[L[i], A[i], B[i]]], 2);
+      if (back) for (let j = 0; j < n; j++) { seen[j] ^= 1; if (soft && old[j] && !seen[j]) soft[j] = 1; }
+    }
     // Drop specks: keep pieces at least 3% the size of the largest.
     const lab = new Int32Array(n), size = [0]; 
     for (let s = 0; s < n; s++) if (!seen[s] && !lab[s]) {
@@ -50,15 +83,15 @@ const Cutout = {
       size.push(z);
     }
     let big = 0; for (const s of size) big = Math.max(big, s);
-    const m = new Uint8Array(n); let kept = 0; for (let i = 0; i < n; i++) if (lab[i] && size[lab[i]] > big * .03) { m[i] = 1; kept++; }
+    const m = new Uint8Array(n); let kept = 0; for (let i = 0; i < n; i++) if (lab[i] && size[lab[i]] > big * (mask ? .06 : .03)) { m[i] = 1; kept++; }
     // Soft edge: alpha is the share of kept neighbours, pulled in slightly to lose the halo.
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x; if (!m[i]) { d[i * 4 + 3] = 0; continue; }
       let s = 0, t = 0; for (let v = Math.max(0, y - 1); v <= Math.min(h - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(w - 1, x + 1); u++) { t++; s += m[v * w + u]; }
-      d[i * 4 + 3] = Math.max(0, Math.min(1, (s / t - .45) / .5)) * d[i * 4 + 3];
+      d[i * 4 + 3] *= soft ? soft[i] * Math.min(1, s / t * 1.4) : Math.max(0, Math.min(1, (s / t - .45) / .5));
     }
     out.getContext('2d', { willReadFrequently: true }).putImageData(im, 0, 0);
-    return { canvas: out, kept: kept / n };
+    return { canvas: out, kept: kept / n, gone: (x, y) => !m[Math.min(h - 1, y | 0) * w + Math.min(w - 1, x | 0)] };
   },
   trim(c) {
     const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data; let l = w, r = -1, t = h, b = -1;
