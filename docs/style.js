@@ -1,14 +1,56 @@
 // Her own style: wall, rail and hangers, plus the soft click when hangers meet.
 const WALLS = [['sky', 'Sky', '#b4d3ee', '#14233f'], ['cream', 'Cream', '#f1e7d8', '#2b2119'], ['blush', 'Blush', '#f3cfd1', '#351a24'], ['sage', 'Sage', '#c3d3bb', '#1a2a21'], ['lilac', 'Lilac', '#d9cfec', '#261f3a'], ['white', 'White', '#f6f5f2', '#1b1b1e'], ['butter', 'Butter', '#f6dd8d', '#30270f'], ['clay', 'Clay', '#e2a88f', '#38190f']];
-const RAILS = [['brass', 'Brass', '#b98a34', '#d3aa58'], ['wine', 'Wine', '#6a1730', '#a8475f'], ['black', 'Black', '#1d1c20', '#8d8a94'], ['steel', 'Steel', '#7d858f', '#b9c0c9'], ['white', 'White', '#ffffff', '#f1efe9'], ['oak', 'Oak', '#a56d3d', '#c99464']];
-let look0 = { wall: 'sky', rail: 'brass', hang: 'oak', sound: true };
+const RAILS = [['brass', 'Brass', '#b98a34', '#d3aa58'], ['wine', 'Wine', '#6a1730', '#a8475f'], ['black', 'Black', '#1d1c20', '#8d8a94'], ['steel', 'Steel', '#7d858f', '#b9c0c9'], ['white', 'White', '#ffffff', '#f1efe9'], ['oak', 'Oak', '#a56d3d', '#c99464'], ['walnut', 'Walnut', '#5d3a22', '#a0714c'], ['rose', 'Rose gold', '#c98a76', '#e0aa98'], ['blush', 'Blush', '#e9b3bd', '#f0c6cd'], ['navy', 'Navy', '#22335f', '#7d92c9'], ['sage', 'Sage', '#7f9877', '#a9c0a0']];
+// rail and hang are colours, barS and hangS are styles. by holds what a single rail does differently.
+let look0 = { wall: 'sky', rail: 'brass', barS: 'round', hang: 'black', hangS: 'wire', shelf: 'oak', by: {}, sound: true };
+const isTint = v => RAILS.some(r => r[0] === v), FITKEYS = { rail: isTint, hang: isTint, barS: v => Object.hasOwn(BARS, v), hangS: v => Object.hasOwn(HANGERS, v) };
+const tidyHang = h => { const o = {}; if (FITKEYS.hangS(h?.s)) o.s = h.s; if (isTint(h?.c)) o.c = h.c; return o.s || o.c ? o : undefined; };
+// Reads styles saved by any version. Older ones had one hanger shape, and oak was the default rather than a choice.
+const tidyStyle = (d, now) => {
+  const o = { ...now, by: { ...now.by } }, take = (to, from) => { for (const [k, ok] of Object.entries(FITKEYS)) if (ok(from[k])) to[k] = from[k]; return to; };
+  if (WALLS.some(w => w[0] === d.wall)) o.wall = d.wall; if (typeof d.sound === 'boolean') o.sound = d.sound; if (isTint(d.shelf)) o.shelf = d.shelf;
+  if (d.hangS) { take(o, d); o.by = {}; for (const c of CATS) if (c.hang && d.by?.[c.id]) o.by[c.id] = take({}, d.by[c.id]); }
+  else { if (isTint(d.rail)) o.rail = d.rail; if (isTint(d.hang) && d.hang !== 'oak') { o.hang = o.shelf = d.hang; o.hangS = 'wood'; } }
+  return o;
+};
 const applyStyle = () => {
-  const w = WALLS.find(x => x[0] === look0.wall) || WALLS[0], r = RAILS.find(x => x[0] === look0.rail) || RAILS[0], h = RAILS.find(x => x[0] === look0.hang) || RAILS[0], s = document.documentElement.style;
-  s.setProperty('--wall', `light-dark(${w[2]},${w[3]})`); s.setProperty('--panel', `light-dark(#fff,color-mix(in srgb,${w[3]} 84%,#fff))`); s.setProperty('--rail', `light-dark(${r[2]},${r[3]})`); s.setProperty('--hanger', `light-dark(${h[2]},${h[3]})`); document.querySelectorAll('meta[name=theme-color]').forEach((m, i) => m.content = w[2 + i]);
+  const w = WALLS.find(x => x[0] === look0.wall) || WALLS[0], s = document.documentElement.style;
+  s.setProperty('--wall', `light-dark(${w[2]},${w[3]})`); s.setProperty('--panel', `light-dark(#fff,color-mix(in srgb,${w[3]} 84%,#fff))`); s.setProperty('--shelf', tint(look0.shelf)); document.querySelectorAll('meta[name=theme-color]').forEach((m, i) => m.content = w[2 + i]);
 };
 const swatch = (l, on, k) => l.map(([id, n, a]) => `<button class="dot" data-set="${k}" data-v="${id}" aria-label="${n}" aria-pressed="${on === id}"><i style="--c:${a}"></i></button>`).join('');
-const drawStyle = () => { $('sWall').innerHTML = swatch(WALLS, look0.wall, 'wall'); $('sRail').innerHTML = swatch(RAILS, look0.rail, 'rail'); $('sHang').innerHTML = swatch(RAILS, look0.hang, 'hang'); $('sSound').setAttribute('aria-pressed', look0.sound); };
-for (const id of ['sWall', 'sRail', 'sHang']) $(id).onclick = guard(async e => { const b = e.target.closest('button'); if (!b) return; look0[b.dataset.set] = b.dataset.v; applyStyle(); drawStyle(); await kv('style', look0); });
+const drawStyle = () => { $('sWall').innerHTML = swatch(WALLS, look0.wall, 'wall'); $('sSound').setAttribute('aria-pressed', look0.sound); };
+$('sWall').onclick = guard(async e => { const b = e.target.closest('button'); if (!b) return; look0.wall = b.dataset.v; applyStyle(); drawStyle(); await kv('style', look0); });
+
+/* ---------- choosing hangers and bars: for everything, one rail, or one piece ---------- */
+// Changes the rails on screen in place, so they keep their scroll position and swing.
+const redress = () => {
+  for (const r of document.querySelectorAll('[data-rail]')) { const b = r.querySelector('.bar'); if (b) b.outerHTML = bar(barOf(r.dataset.rail)); }
+  for (const p of document.querySelectorAll('.peg')) { const it = byId(p.dataset.id), h = p.querySelector('.hang'); if (it && h) h.outerHTML = hanger(cat(it.cat).hang, hangOf(it)); }
+  if ($('detail').open) { const it = byId(cur), h = $('spin').querySelector('.hang'); if (it && h) h.outerHTML = hanger(cat(it.cat).hang, hangOf(it)); }
+};
+const openFit = scope => {
+  const d = $('sheet'), piece = $('detail').open ? byId(cur) : null, hung = CATS.filter(c => c.hang), y = d.open ? d.scrollTop : 0, x = d.open ? $('fitFor')?.scrollLeft || 0 : 0, one = scope === 'piece', all = scope === 'all', shelf = scope === 'shelf', c = one ? piece.cat : scope, kind = cat(c).hang || 'arm';
+  const h = one ? hangOf(piece) : all || shelf ? [look0.hangS, look0.hang] : hangOf({ cat: c }), b = all || shelf ? [look0.barS, look0.rail] : barOf(c), own = one ? piece.hang : look0.by[c] && Object.keys(look0.by[c]).length;
+  const pics = one ? [piece] : all ? hung.map(k => items.find(i => i.cat === k.id)).filter(Boolean).slice(0, 4) : items.filter(i => i.cat === c).slice(0, 4), differ = Object.values(look0.by).some(g => Object.keys(g).length) || items.some(i => i.hang), group = cat(c).name.toLowerCase();
+  $('shTitle').textContent = 'Hangers and bars';
+  const opts = (list, on, k, art) => `<div class="opts" role="group" aria-label="${k === 'hangS' ? 'Hanger style' : 'Bar style'}">${list.map(([id, n]) => `<button class="opt" data-set="${k}" data-v="${id}" aria-pressed="${on === id}">${art(id)}<span>${n}</span></button>`).join('')}</div>`;
+  $('shBody').innerHTML = `<div class="row" id="fitFor">${chips([...(piece ? [['piece', 'Just this piece']] : []), ['all', 'Everything'], ...hung.map(k => [k.id, k.name]), ['shelf', 'Shelves']], k => k === scope)}</div>`
+    + (shelf ? `<h3>Shelf colour</h3><div class="wrap">${swatch(RAILS, look0.shelf, 'shelf')}</div>` : `<div class="pv">${bar(b)}${(pics.length ? pics : [null]).map(i => `<span>${hanger(i ? cat(i.cat).hang : kind, i && !one ? hangOf(i) : h)}${i ? `<img src="${src(i)}" alt="" style="aspect-ratio:${i.ratio || 1}">` : ''}</span>`).join('')}</div>
+    <h3>Hanger style</h3>${opts(Object.entries(HANGERS).map(([id, v]) => [id, v.name]), h[0], 'hangS', id => hanger(kind, [id, h[1]]))}<h3>Hanger colour</h3><div class="wrap">${swatch(RAILS, h[1], 'hang')}</div>`
+    + (one ? '' : `<h3>Bar style</h3>${opts(Object.entries(BARS), b[0], 'barS', id => bar([id, b[1]]))}<h3>Bar colour</h3><div class="wrap">${swatch(RAILS, b[1], 'rail')}</div>`)
+    + (all ? differ ? '<button class="wide" data-do="same">Use this on every rail and piece</button><p class="credit">Some rails or pieces have a style of their own.</p>' : '' : own ? `<button class="wide" data-do="clear">${one ? `Match the other ${group}` : 'Match the rest of the closet'}</button>` : ''));
+  $('shBody').onclick = guard(async e => {
+    const t = e.target.closest('button'); if (!t) return; if (t.dataset.k) return openFit(t.dataset.k); const { set, v } = t.dataset, act = t.dataset.do;
+    if (act === 'same') { look0.by = {}; for (const i of items.filter(i => i.hang)) { delete i.hang; await put('items', i); } }
+    else if (act === 'clear') { if (one) { delete piece.hang; await put('items', piece); } else delete look0.by[c]; }
+    else if (one) { piece.hang = { ...piece.hang, [set === 'hangS' ? 's' : 'c']: v }; await put('items', piece); }
+    else if (all || shelf) look0[set] = v; else look0.by[c] = { ...look0.by[c], [set]: v };
+    applyStyle(); redress(); sound('tick', 1); await kv('style', look0); openFit(scope);
+  });
+  d.onclose = null; if (!d.open) d.showModal(); d.scrollTop = y; $('fitFor').scrollLeft = x;
+  if (!y && !x) $('fitFor').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+};
+$('sFit').onclick = () => { $('more').close(); openFit('all'); };
 $('sSound').onclick = guard(async () => { look0.sound = !look0.sound; drawStyle(); if (look0.sound) { wakeAudio(); sound('done'); } await kv('style', look0); });
 
 /* ---------- sound: short, quiet and made on the phone, so there are no files to load ---------- */

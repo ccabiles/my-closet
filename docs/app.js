@@ -51,10 +51,29 @@ const ask = (title, text, val, yes) => new Promise(ok => {
 });
 $('aNo').onclick = () => $('ask').close('');
 
-const HANG = {
-  arm: '<svg class="hang" viewBox="0 0 120 62" style="stroke-width:4"><path d="M60 26V20C60 15 69 15 69 8A9 9 0 0 0 51 7"/><path d="M60 24C52 34 22 40 10 54Q8 60 16 60H104Q112 60 110 54C98 40 68 34 60 24Z" fill="currentColor" stroke="none"/><path d="M57 29C48 37 24 44 15 53" stroke="#fff" stroke-opacity=".45" stroke-width="2.4"/><path d="M53 5A7 7 0 0 1 66 6" stroke="#fff" stroke-opacity=".5" stroke-width="1.4"/></svg>',
-  clip: '<svg class="hang" viewBox="0 0 120 62" style="stroke-width:4"><path d="M60 40V20C60 15 69 15 69 8A9 9 0 0 0 51 7"/><path d="M22 40H98" stroke-width="6"/><path d="M24 38.5H96" stroke="#fff" stroke-opacity=".45" stroke-width="1.6"/><path d="M30 36h12v24H30zM78 36h12v24H78z" fill="currentColor" stroke="none"/></svg>',
+/* ---------- hangers and bars ---------- */
+// Each hanger comes in two forms: arm holds shoulders, clip holds waists. They take their colour from the svg.
+const HOOK = 'V20C60 15 69 15 69 8A9 9 0 0 0 51 7', STEEL = 'stroke="#8b929b"', SHINE = 'stroke="#fff" stroke-opacity=".5"';
+const CLIPS = (w = 12, c = 'currentColor') => [30, 78].map(x => `<path d="M${x + 6 - w / 2} 36h${w}v24h${-w}z" fill="${c}" stroke="none"/><path d="M${x + 6 - w / 2 + 1.6} 38v19" ${SHINE} stroke-width="1.2"/>`).join('');
+const HANGERS = {
+  wire: { name: 'Wire', w: 2.7, arm: `<path d="M60 28${HOOK}"/><path d="M60 27C58 32 54 33.500 50 35.500L11 53.500Q6 58.500 13 59.500H107Q114 58.500 109 53.500L70 35.500C66 33.500 62 32 60 27Z"/><path d="M57.500 19.500l5 2.200M57.500 23l5 2.200M57.500 26.500l5 2.200" stroke-width="2"/><path d="M53 5A7 7 0 0 1 67 6.500M48 35.500L16 50.300" ${SHINE} stroke-width=".9"/>`,
+    clip: `<path d="M60 28${HOOK}"/><path d="M60 27C56 33 40 36 20 41H100C80 36 64 33 60 27Z"/><path d="M57.500 19.500l5 2.200M57.500 23l5 2.200" stroke-width="2"/><path d="M53 5A7 7 0 0 1 67 6.500" ${SHINE} stroke-width=".9"/>${CLIPS(9)}` },
+  wood: { name: 'Wooden', w: 4, arm: `<path d="M60 26${HOOK}"/><path d="M60 24C52 34 22 40 10 54Q8 60 16 60H104Q112 60 110 54C98 40 68 34 60 24Z" fill="currentColor" stroke="none"/><path d="M57 29C48 37 24 44 15 53" stroke="#fff" stroke-opacity=".45" stroke-width="2.4"/><path d="M53 5A7 7 0 0 1 66 6" ${SHINE} stroke-width="1.4"/>`,
+    clip: `<path d="M60 40${HOOK}"/><path d="M22 40H98" stroke-width="6"/><path d="M24 38.500H96" stroke="#fff" stroke-opacity=".45" stroke-width="1.6"/>${CLIPS()}` },
+  slim: { name: 'Velvet', w: 3, arm: `<path d="M60 30${HOOK}" ${STEEL}/><path d="M60 28C50 35 27 41 13 51Q8 57.500 17 57.500H103Q112 57.500 107 51C93 41 70 35 60 28Z" stroke-width="5.500"/><path d="M29 38.500l3 5M91 38.500l-3 5" stroke-width="3"/><path d="M53 33C44 38 28 43 17 50.500" stroke="#fff" stroke-opacity=".22" stroke-width="3"/>`,
+    clip: `<path d="M60 38${HOOK}" ${STEEL}/><path d="M20 40Q60 32 100 40" stroke-width="6.500"/><path d="M22 39Q60 31.500 98 39" stroke="#fff" stroke-opacity=".22" stroke-width="2.6"/>${CLIPS(10, '#8b929b')}` },
+  padded: { name: 'Padded', w: 3, arm: `<path d="M60 32${HOOK}" ${STEEL}/><path d="M17 52C30 43 48 39 60 35C72 39 90 43 103 52" stroke-width="15"/><path d="M15 48C30 39 48 35 60 31C72 35 90 39 105 48" stroke="#fff" stroke-opacity=".4" stroke-width="3"/><path d="M28 39l4 13M42 34.500l3 13M92 39l-4 13M78 34.500l-3 13" stroke="#000" stroke-opacity=".2" stroke-width="1.600"/><path d="M60 26C53 20 48 22 49 26S54 31 60 26C67 20 72 22 71 26S66 31 60 26Z" fill="currentColor" stroke="#0003" stroke-width="1"/>`,
+    clip: `<path d="M60 36${HOOK}" ${STEEL}/><path d="M22 39H98" stroke-width="13"/><path d="M22 35H98" stroke="#fff" stroke-opacity=".4" stroke-width="2.600"/><path d="M50 33v12M70 33v12" stroke="#000" stroke-opacity=".2" stroke-width="1.600"/>${CLIPS(9, '#8b929b')}<path d="M60 28C53 22 48 24 49 28S54 33 60 28C67 22 72 24 71 28S66 33 60 28Z" fill="currentColor" stroke="#0003" stroke-width="1"/>` },
+  tube: { name: 'Tube', w: 6, arm: `<path d="M60 30${HOOK}"/><path d="M60 30C50 36 28 41 14 50.500Q8 57 18 57H102Q112 57 106 50.500C92 41 70 36 60 30Z" stroke-width="7"/><path d="M52 33C42 38 28 42 16 50M53 5A7 7 0 0 1 66 6" stroke="#fff" stroke-opacity=".6" stroke-width="1.800"/>`,
+    clip: `<path d="M60 40${HOOK}"/><path d="M20 40H100" stroke-width="7.500"/><path d="M21 38H99M53 5A7 7 0 0 1 66 6" stroke="#fff" stroke-opacity=".6" stroke-width="1.800"/>${CLIPS(11)}` },
 };
+const BARS = { round: 'Classic', slim: 'Slim', dowel: 'Chunky', pipe: 'Pipe', rope: 'Rope' };
+const tint = id => { const c = RAILS.find(x => x[0] === id) || RAILS[0]; return `light-dark(${c[2]},${c[3]})`; };
+// The closest choice wins: this piece, then its rail, then the whole closet.
+const hangOf = it => { const g = look0.by[it.cat] || {}, o = it.hang || {}; return [o.s || g.hangS || look0.hangS, o.c || g.hang || look0.hang]; };
+const barOf = c => { const g = look0.by[c] || {}; return [g.barS || look0.barS, g.rail || look0.rail]; };
+const hanger = (kind, [s, c]) => { const h = HANGERS[s] || HANGERS.wire; return `<svg class="hang" viewBox="0 0 120 62" style="stroke-width:${h.w};color:${tint(c)}">${h[kind]}</svg>`; };
+const bar = ([s, c]) => `<div class="bar b-${s}" style="--rail:${tint(c)}"></div>`;
 
 /* ---------- closet rails ---------- */
 let view = 'closet', only = '', q = '', col = '', stale = false, fSeason = '', fOcc = '', shown = [];
@@ -62,7 +81,7 @@ const match = i => (!q || `${i.name} ${i.brand || ''} ${i.note || ''} ${i.color}
 const peg = (it, c, max, rowH) => {
   const r = it.ratio || 1, real = cm({ ...it, k: 1 }).h / { jacket: 84, top: 62, dress: 93, bottom: 92 }[c.id]; let h = c.hang ? c.h * lim(real, .5, 1.06) : c.h, w = h * r; if (w > max) { w = max; h = w / r; }
   const front = c.hang === 'arm' ? Math.max(50, Math.min(74, w * .5)) : Math.min(84, w * .8);
-  return `<button class="peg" data-id="${esc(it.id)}" aria-label="${esc(it.name)}" style="--h:${rowH || (c.hang ? c.h : Math.round(h))}px;--gw:${w.toFixed(0)}px;--gh:${h.toFixed(0)}px;--hw:${front.toFixed(0)}px"><span class="sw ${c.hang || ''}">${c.hang ? HANG[c.hang] : ''}<canvas class="sh" width="44" height="44"></canvas><img src="${src(it)}" alt="" draggable="false">${c.hang ? '<canvas hidden></canvas>' : ''}</span><span class="nm">${esc(it.name)}</span></button>`;
+  return `<button class="peg" data-id="${esc(it.id)}" aria-label="${esc(it.name)}" style="--h:${rowH || (c.hang ? c.h : Math.round(h))}px;--gw:${w.toFixed(0)}px;--gh:${h.toFixed(0)}px;--hw:${front.toFixed(0)}px"><span class="sw ${c.hang || ''}">${c.hang ? hanger(c.hang, hangOf(it)) : ''}<canvas class="sh" width="44" height="44"></canvas><img src="${src(it)}" alt="" draggable="false">${c.hang ? '<canvas hidden></canvas>' : ''}</span><span class="nm">${esc(it.name)}</span></button>`;
 };
 const filtered = () => !!(q || col || stale || fSeason || fOcc);
 const unfilter = () => { q = col = fSeason = fOcc = ''; stale = false; $('q').value = ''; $('stale').setAttribute('aria-pressed', false); drawDots(); };
@@ -75,11 +94,11 @@ const drawCloset = () => {
     if (only && only !== c.id) continue;
     const list = live.filter(i => i.cat === c.id); if (!list.length) continue; shown.push(...list.map(i => i.id));
     const kind = c.hang ? '' : ' shelf', plank = c.hang ? '' : '<div class="plank"></div>';
-    const head = `<h2><button data-cat="${only ? '' : c.id}">${c.name} <span>${list.length}</span></button></h2>`;
+    const head = `<h2><button data-cat="${only ? '' : c.id}">${c.name} <span>${list.length}</span></button><button class="fit" data-style="${c.hang ? c.id : 'shelf'}" aria-label="${c.hang ? `Hanger and bar style for ${c.name}` : 'Shelf colour'}"><svg viewBox="0 0 24 24"><path d="M4 20c4 0 5-2 5-4a2.500 2.500 0 0 0-5 0c0 2-1 3-1 3M9 14L19 4l2 2-10 10"/></svg></button></h2>`;
     if (only || filtering) {
       const n = Math.max(3, Math.floor(wide / 170)), cell = (wide - 24) / n - 8;
-      for (let k = 0; k < list.length; k += n) { const rowH = c.hang ? Math.round(Math.max(...list.slice(k, k + n).map(i => Math.min(c.h * 1.06, cell / (i.ratio || 1))))) : 0; html += `<section class="rail grid${kind}${k ? '' : ' named'}" style="--n:${n}">${k ? '' : head}${c.hang ? '<div class="bar"></div>' : ''}<div class="scroll">${list.slice(k, k + n).map(i => peg(i, c, cell, rowH)).join('')}</div>${plank}</section>`; }
-    } else html += `<section class="rail${kind}">${head}${c.hang ? '<div class="bar"></div>' : ''}<div class="scroll" tabindex="-1">${list.map(i => peg(i, c, c.hang ? 168 : 150)).join('')}</div>${plank}</section>`;
+      for (let k = 0; k < list.length; k += n) { const rowH = c.hang ? Math.round(Math.max(...list.slice(k, k + n).map(i => Math.min(c.h * 1.06, cell / (i.ratio || 1))))) : 0; html += `<section data-rail="${c.id}" class="rail grid${kind}${k ? '' : ' named'}" style="--n:${n}">${k ? '' : head}${c.hang ? bar(barOf(c.id)) : ''}<div class="scroll">${list.slice(k, k + n).map(i => peg(i, c, cell, rowH)).join('')}</div>${plank}</section>`; }
+    } else html += `<section data-rail="${c.id}" class="rail${kind}">${head}${c.hang ? bar(barOf(c.id)) : ''}<div class="scroll" tabindex="-1">${list.map(i => peg(i, c, c.hang ? 168 : 150)).join('')}</div>${plank}</section>`;
   }
   if (!live.length) html = items.length ? `<div class="empty"><h2>Nothing matches</h2><p>Try another colour or word.</p><button id="unfilter">Show everything</button></div>` : `<div class="empty"><h2>An empty rail</h2><p>Photograph the first piece and hang it up.</p><button class="main" id="noteAdd">Add clothes</button></div>`;
   if (live.length && !only && items.some(i => i.sample)) html += `<div class="note"><span>${items.every(i => i.sample) ? 'These are sample clothes, here so you can play.' : 'Some of these are sample clothes.'}</span><button id="noteAdd">Add your own</button></div>`;
@@ -160,6 +179,7 @@ addEventListener('pointermove', e => { if (!mouse) return; if (Math.abs(e.client
 addEventListener('pointerup', () => mouse = null);
 $('rails').addEventListener('pointerover', e => { const p = e.target.closest('.peg'); if (p && e.pointerType === 'mouse' && !p.contains(e.relatedTarget)) nudge(p); });
 $('rails').onclick = e => {
+  const st = e.target.closest('[data-style]'); if (st) return openFit(st.dataset.style);
   const p = e.target.closest('.peg'), c = e.target.closest('[data-cat]');
   if (p) { if (!dragged) openDetail(p.dataset.id, p.querySelector('img')); }
   else if (c) { only = c.dataset.cat; drawCloset(); scrollTo(0, 0); }
@@ -192,8 +212,8 @@ const spinStep = () => {
 const spinGo = () => { if (calm) { S.y = S.to; S.v = S.z = S.zv = S.e = 0; } if (!sraf) sraf = requestAnimationFrame(spinStep); };
 const drawDetail = () => {
   const it = byId(cur), c = cat(it.cat), at = shown.indexOf(cur), bk = src(it, 'back');
-  $('spin').className = c.hang ? '' : 'flat';
-  $('spin').innerHTML = `${c.hang ? HANG[c.hang] : ''}<div class="face"><img src="${src(it)}" alt="${esc(it.name)}, front"><canvas hidden></canvas></div><div class="face b${bk ? '' : ' m'}"><img src="${bk || src(it)}" alt=""><canvas hidden></canvas></div>`;
+  $('spin').className = c.hang ? '' : 'flat'; $('dHang').hidden = !c.hang;
+  $('spin').innerHTML = `${c.hang ? hanger(c.hang, hangOf(it)) : ''}<div class="face"><img src="${src(it)}" alt="${esc(it.name)}, front"><canvas hidden></canvas></div><div class="face b${bk ? '' : ' m'}"><img src="${bk || src(it)}" alt=""><canvas hidden></canvas></div>`;
   $('dName').textContent = it.name; $('dSub').textContent = [it.brand, it.size && `size ${it.size}`, it.color, it.note].filter(Boolean).join(', ');
   $('tag').firstElementChild.textContent = wornText(it.worn); $('dAdd').textContent = has(fit, cur) ? 'Take out of outfit' : 'Add to outfit';
   $('dWore').textContent = it.worn?.includes(today()) ? 'Worn today (undo)' : 'Wore it today';
@@ -214,6 +234,7 @@ $('detail').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') step(-
   const up = () => { if (!p) return; const tap = Math.abs(p.x - p.x0) < 6; S.hold = false; S.to = tap ? (Math.round(S.y / 180) + 1) * 180 : Math.round((S.y + p.v * 9) / 180) * 180; S.v = tap ? 0 : p.v * .8; if (tap) S.zv += .9; if (tap || Math.abs(p.v) > 5) sound('turn', tap ? 1 : lim(Math.abs(p.v) / 18, .4, 1)); p = null; spinGo(); };
   t.onpointerup = t.onpointercancel = up; }
 $('dWore').onclick = guard(async () => { const it = byId(cur), d = today(); it.worn = it.worn?.includes(d) ? it.worn.filter(x => x !== d) : [...(it.worn || []), d].sort(); await put('items', it); drawDetail(); });
+$('dHang').onclick = () => openFit('piece');
 $('dEdit').onclick = () => { const id = cur; $('detail').close(); openEditor(byId(id)); };
 $('dAdd').onclick = guard(async () => {
   const it = byId(cur), was = has(fit, cur), img = $('spin').querySelector('.face img').getBoundingClientRect();
@@ -336,9 +357,9 @@ $('mImport').onchange = guard(async e => {
   if (d?.app !== 'my-closet' || !Array.isArray(d.items)) return toast('That is not a closet backup');
   if (!await ask('Restore this backup?', `It has ${d.items.length} pieces and ${d.looks?.length || 0} looks. They join what is already here.`, null, 'Restore')) return;
   const pic = async s => typeof s !== 'string' ? null : /^data:image\/(webp|png|jpeg);base64,/.test(s) ? new Blob([Uint8Array.from(atob(s.split(',')[1]), c => c.charCodeAt(0))], { type: s.slice(5, s.indexOf(';')) }) : /^img\/[a-z-]+\.webp$/.test(s) ? s : null;
-  for (const i of d.items) { const it = { ...i, id: String(i.id), front: await pic(i.front), back: await pic(i.back), worn: Array.isArray(i.worn) ? i.worn : [], ratio: +i.ratio || 1, cat: cat(i.cat).id, who: ['w', 'm'].includes(i.who) ? i.who : undefined, waist: +i.waist || undefined, k: +i.k || undefined, dx: +i.dx || undefined, dy: +i.dy || undefined, seasons: [].concat(i.seasons || []).filter(k => SEASONS.some(s => s[0] === k)), occ: [].concat(i.occ || []).filter(k => OCCS.some(s => s[0] === k)) }; if (it.front) await put('items', it); }
+  for (const i of d.items) { const it = { ...i, id: String(i.id), front: await pic(i.front), back: await pic(i.back), worn: Array.isArray(i.worn) ? i.worn : [], ratio: +i.ratio || 1, cat: cat(i.cat).id, who: ['w', 'm'].includes(i.who) ? i.who : undefined, hang: tidyHang(i.hang), waist: +i.waist || undefined, k: +i.k || undefined, dx: +i.dx || undefined, dy: +i.dy || undefined, seasons: [].concat(i.seasons || []).filter(k => SEASONS.some(s => s[0] === k)), occ: [].concat(i.occ || []).filter(k => OCCS.some(s => s[0] === k)) }; if (it.front) await put('items', it); }
   for (const l of d.looks || []) if (l?.fit) await put('looks', { ...l, id: String(l.id), fit: tidyFit(l.fit), worn: Array.isArray(l.worn) ? l.worn : [] });
-  await load(); await readPlans(d); for (const k of ['wall', 'rail', 'hang']) if (typeof d.style?.[k] === 'string') look0[k] = d.style[k]; if (d.style) { applyStyle(); await kv('style', look0); } for (const k of ['sh', 'wa', 'hi']) { if (+d.shape?.[k]) shape[k] = +d.shape[k]; if (+d.shape?.him?.[k]) shape.him[k] = +d.shape.him[k]; } if (d.shape) { shape.kind = ['auto', 'w', 'm'].includes(d.shape.kind) ? d.shape.kind : 'w'; shape.asked = !!d.shape.asked || shape.kind !== 'auto'; } await kv('shape', shape); await backedUp(); $('more').close(); show('closet'); toast('Backup restored');
+  await load(); await readPlans(d); if (d.style) look0 = tidyStyle(d.style, look0); if (d.style) { applyStyle(); await kv('style', look0); } for (const k of ['sh', 'wa', 'hi']) { if (+d.shape?.[k]) shape[k] = +d.shape[k]; if (+d.shape?.him?.[k]) shape.him[k] = +d.shape.him[k]; } if (d.shape) { shape.kind = ['auto', 'w', 'm'].includes(d.shape.kind) ? d.shape.kind : 'w'; shape.asked = !!d.shape.asked || shape.kind !== 'auto'; } await kv('shape', shape); await backedUp(); $('more').close(); show('closet'); toast('Backup restored');
 });
 
 const RATIO = /*ratios*/{"backpack":0.5,"blazer":1.019,"blouse":1.037,"bomber":1.055,"boots":1.393,"breton":1.031,"brogues":2.427,"cami":0.538,"cap":1.603,"chinos":0.396,"darkjeans":0.403,"denimjacket":1.076,"hat":2.105,"heels":2.018,"hoodie":1.029,"jeans":0.415,"loafers":2.795,"mini":0.91,"minibag":0.928,"navytee":1.008,"oxford":1.005,"polo":1.007,"puffer":1.117,"runners":2.304,"shorts":0.899,"skirt":0.714,"slip":0.395,"sneakers":2.383,"suit":0.97,"sundress":0.596,"sunnies":3.063,"sweater":1.031,"tee":1.022,"tie":0.182,"tote":0.829,"trench":0.768,"trousers":0.474,"wrap":0.745}/*end*/;
