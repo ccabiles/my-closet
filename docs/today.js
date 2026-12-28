@@ -31,6 +31,7 @@ const makePicks = async (old = []) => {
   picks = { day: today(), occ: going, temp: tempOn(today()), list }; at = 0; await kv('picks', picks);
 };
 const wearing = () => { const p = plan[today()]; return p && idsOf(p.fit).some(byId) ? p : null; };
+const SHAREBTN = '<button class="ico corner" data-do="share" aria-label="Share this outfit"><svg viewBox="0 0 24 24"><path d="M12 15V3.500M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg></button>';
 const mini = f => `<div class="stage">${board(f)}</div>`;
 const drawToday = async () => {
   const d = today(), w = skyOn(d), now = wearing(); if (!now && (!picks || picks.day !== d || picks.occ !== going || picks.temp !== tempOn(d) || picks.list.some(f => idsOf(f).some(id => !byId(id))))) await makePicks(); if (view !== 'today') return;
@@ -39,10 +40,10 @@ const drawToday = async () => {
   if (!w) h += `<div class="row" id="warm">${chips(SEASONS, k => t === k)}</div>`;
   if (shape.kind === 'auto' && !shape.asked) h += `<div class="card"><p><strong>Whose clothes are these?</strong> Outfits will be shown on a figure to match.</p><div class="row" id="whose">${chips([['w', 'Women’s'], ['m', 'Men’s'], ['auto', 'Both']], () => false)}</div></div>`;
   if (needBackup()) h += `<div class="card nudge"><p><strong>${unsaved} change${unsaved === 1 ? '' : 's'} not backed up.</strong> Your closet lives only on this phone.</p><div class="acts"><button id="later">Later</button><button class="main" id="backNow">Back up now</button></div></div>`;
-  if (now) h += `<section class="today"><h2>${now.worn ? 'Wearing today' : 'Planned for today'}</h2>${mini(now.fit)}<div class="acts"><button data-do="swap">Pick something else</button><button data-do="edit">Change it</button>${now.worn ? '' : '<button class="main" data-do="wear">Wear this</button>'}</div></section>`;
+  if (now) h += `<section class="today">${SHAREBTN}<h2>${now.worn ? 'Wearing today' : 'Planned for today'}</h2>${mini(now.fit)}<div class="acts"><button data-do="swap">Pick something else</button><button data-do="edit">Change it</button>${now.worn ? '' : '<button class="main" data-do="wear">Wear this</button>'}</div></section>`;
   else {
     h += `<div class="row" id="occRow">${chips([['', 'Anything'], ...OCCS], k => going === k)}</div>`;
-    h += picks.list.length ? `<section class="today"><div class="deck" id="deck">${picks.list.map((f, i) => `<div class="pick" aria-label="Pick ${i + 1} of ${picks.list.length}">${mini(f)}</div>`).join('')}</div><div class="pips">${picks.list.map((_, i) => `<i class="${i === at ? 'on' : ''}"></i>`).join('')}</div><div class="acts"><button data-do="fresh">New picks</button><button data-do="edit">Change it</button><button class="main" data-do="wear">Wear this</button></div></section>` : '<div class="empty"><h2>Nothing to pick from yet</h2><p>Add a few pieces and three outfits will be waiting here each morning.</p><button class="main" data-do="add">Add clothes</button></div>';
+    h += picks.list.length ? `<section class="today">${SHAREBTN}<div class="deck" id="deck">${picks.list.map((f, i) => `<div class="pick" aria-label="Pick ${i + 1} of ${picks.list.length}">${mini(f)}</div>`).join('')}</div><div class="pips">${picks.list.map((_, i) => `<i class="${i === at ? 'on' : ''}"></i>`).join('')}</div><div class="acts"><button data-do="fresh">New picks</button><button data-do="edit">Change it</button><button class="main" data-do="wear">Wear this</button></div></section>` : '<div class="empty"><h2>Nothing to pick from yet</h2><p>Add a few pieces and three outfits will be waiting here each morning.</p><button class="main" data-do="add">Add clothes</button></div>';
   }
   h += `<h2 class="sub">This week</h2><div class="week" id="week">${Array.from({ length: 7 }, (_, i) => { const k = addDays(d, i), p = plan[k], s = skyOn(k); return `<button data-day="${k}"><strong>${i ? dayName(k, { weekday: 'short' }) : 'Today'}</strong>${p && idsOf(p.fit).some(byId) ? mini(p.fit) : '<div class="stage none"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></div>'}<small>${s ? `${deg(s.hi)}${s.rain >= 50 ? ', wet' : ''}` : p ? 'Planned' : 'Plan it'}</small></button>`; }).join('')}</div>`;
   h += `<h2 class="sub">Trips</h2><div class="trips">${trips.map(t => { const n = packList(t), done = n.filter(x => x.on).length; return `<button class="line" data-trip="${esc(t.id)}"><strong>${esc(t.name)}</strong><span>${dayName(t.from, { day: 'numeric', month: 'short' })}, ${t.days} day${t.days > 1 ? 's' : ''}. ${done} of ${n.length} packed</span></button>`; }).join('')}<button id="newTrip">Plan a trip</button></div>`;
@@ -59,7 +60,7 @@ $('today').onclick = guard(async e => {
   if (b.parentNode.id === 'warm') { warmth = b.dataset.k; await kv('warmth', { day: d, k: warmth }); return drawToday(); }
   if (b.parentNode.id === 'occRow') { going = b.dataset.k; const l = $('occRow').scrollLeft; await drawToday(); $('occRow').scrollLeft = l; return; }
   const what = b.dataset.do;
-  if (what === 'add') return openEditor(); if (what === 'fresh') { sound('mix'); await makePicks(picks.list); return drawToday(); }
+  if (what === 'add') return openEditor(); if (what === 'share') return shareFit(f); if (what === 'fresh') { sound('mix'); await makePicks(picks.list); return drawToday(); }
   if (what === 'edit') { fit = tidyFit(f); await saveFit(); return show('outfit'); }
   if (what === 'swap') { if (now.worn) await markLook(now, d, false); delete plan[d]; await savePlan(); return drawToday(); }
   if (what === 'wear') { const p = { ...(now || {}), fit: tidyFit(f), worn: true }; plan[d] = p; await savePlan(); await markLook(p, d, true); sound('done'); toast('Marked as worn today'); drawToday(); }

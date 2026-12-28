@@ -75,7 +75,8 @@ const dress = ({ c, len = 470, flare = 40, strap, waist = 190, w = 254, extra = 
     : [[200, back ? 60 : neck], [222, back ? 60 : neck, 236, 66, 240, 46], [256, 50, 272, 54, 286, 62], [276, 100, 272, 124, 270, 148], [w, 170, w, 180, w, waist], [w + 24, 270, w + flare, 380, w + flare + 14, len - 8], [270, len + 8, 230, len + 8, 200, len + 5]];
   return (strap ? line2('M246 84C244 70 240 56 238 44', c, 5) : back ? '' : inside(c.startsWith('url') ? '#24503f' : c, neck + 60)) + (sleeve ? both(sleeve, c) : '') + P(sym(b), c) + (back ? '' : extra) + line(`M${400 - w} ${waist}Q200 ${waist + 12} ${w} ${waist}`, '#0004', 2);
 };
-const shoePair = (one, dx = 118, dy = 40) => `<g transform="translate(${dx} 0)">${one}</g><g transform="translate(0 ${dy})">${one}</g>`;
+let solo = false; // true draws one shoe of the pair, which the outfit figure uses under each leg
+const shoePair = (one, dx = 118, dy = 40) => solo ? one : `<g transform="translate(${dx} 0)">${one}</g><g transform="translate(0 ${dy})">${one}</g>`;
 
 const G = {
   trench: b => coat({ c: '#cfa671', len: 460, flare: 24, back: b, open: 160,
@@ -124,11 +125,13 @@ const G = {
   tie: () => P('M182 60H218L226 78L212 100H188L174 78Z', '#7a1f33', 'thin') + P('M188 98H212L232 372L200 412L168 372Z', 'url(#rep)', 'thin'),
   sunnies: () => `<g fill="none" stroke="#7a1230" stroke-width="13" stroke-linejoin="round"><path d="M52 226Q36 206 20 214M348 226Q364 206 380 214"/><path d="M184 246Q200 232 216 246"/></g>` + ['M50 222Q120 202 186 234Q188 312 122 318Q56 314 50 222Z', 'M350 222Q280 202 214 234Q212 312 278 318Q344 314 350 222Z'].map(d => `<path d="${d}" fill="#4a2533" stroke="#96203f" stroke-width="13"/>`).join('') + `<path d="M76 236L128 230L84 282ZM240 246L286 230L250 288Z" fill="#fff4"/>`,
 };
+const shoes = ['sneakers', 'heels', 'boots', 'loafers', 'brogues', 'runners'];
 const hasBack = ['trench', 'denimjacket', 'blazer', 'puffer', 'tee', 'breton', 'sweater', 'blouse', 'cami', 'jeans', 'trousers', 'skirt', 'mini', 'sundress', 'slip', 'wrap', 'oxford', 'polo', 'navytee', 'hoodie', 'bomber', 'suit', 'chinos', 'darkjeans', 'shorts'];
 
 const br = await chromium.launch({ channel: undefined, executablePath: '/usr/bin/google-chrome' }), pg = await br.newPage();
 const only = process.argv[2]?.split(',');
-for (const k of Object.keys(G)) for (const b of hasBack.includes(k) ? [false, true] : [false]) {
+for (const k of Object.keys(G)) for (const b of hasBack.includes(k) ? [false, true] : shoes.includes(k) ? [false, 'one'] : [false]) {
+  solo = b === 'one';
   if (only && !only.includes(k)) continue;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1040" viewBox="0 0 400 520">${defs}${G[k](b)}</svg>`;
   const url = await pg.evaluate(async s => {
@@ -138,6 +141,6 @@ for (const k of Object.keys(G)) for (const b of hasBack.includes(k) ? [false, tr
     for (let y = 0; y < 1040; y++) for (let q = 0; q < 800; q++) if (d[(y * 800 + q) * 4 + 3] > 40) { l = Math.min(l, q); r = Math.max(r, q); t = Math.min(t, y); b = Math.max(b, y); }
     const o = document.createElement('canvas'); o.width = r - l + 1; o.height = b - t + 1; o.getContext('2d').drawImage(c, -l, -t); return o.toDataURL('image/webp', .82);
   }, svg);
-  fs.writeFileSync(`${out}${k}${b ? '-back' : ''}.webp`, Buffer.from(url.split(',')[1], 'base64'));
+  fs.writeFileSync(`${out}${k}${solo ? '-one' : b ? '-back' : ''}.webp`, Buffer.from(url.split(',')[1], 'base64'));
 }
 await br.close();

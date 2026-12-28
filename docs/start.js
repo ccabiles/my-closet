@@ -7,7 +7,7 @@ $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) { if (b.
 $('addBtn').onclick = () => openEditor();
 for (const d of document.querySelectorAll('dialog.sheet')) d.addEventListener('click', e => { if (e.target === d && d.id !== 'editor' && e.clientY < d.getBoundingClientRect().top) d.close(); });
 let rw = innerWidth; addEventListener('resize', () => { if (innerWidth !== rw) { rw = innerWidth; if (view === 'closet') drawCloset(); } });
-const load = async () => { items = (await run('items', 'readonly', o => o.getAll()) || items).sort((a, b) => (b.made || 0) - (a.made || 0)); looks = (await run('looks', 'readonly', o => o.getAll()) || looks).sort((a, b) => b.made - a.made); fit = tidyFit(await kv('fit') || fit); for (const l of looks) { l.fit = tidyFit(l.fit); l.worn ||= []; } sections = tidySections(await kv('sections')); shape = { ...shape, ...await kv('shape') }; if (!shape.kind) { shape.kind = items.some(i => !i.sample) ? 'w' : 'auto'; await kv('shape', shape); } await upgrade(); await loadToday(); look0 = tidyStyle(await kv('style') || {}, look0); applyStyle(); };
+const load = async () => { items = (await run('items', 'readonly', o => o.getAll()) || items).sort((a, b) => (b.made || 0) - (a.made || 0)); looks = (await run('looks', 'readonly', o => o.getAll()) || looks).sort((a, b) => b.made - a.made); fit = tidyFit(await kv('fit') || fit); for (const l of looks) { l.fit = tidyFit(l.fit); l.worn ||= []; } sections = tidySections(await kv('sections')); shape = { ...shape, ...await kv('shape') }; if (!shape.kind) { shape.kind = items.some(i => !i.sample) ? 'w' : 'auto'; await kv('shape', shape); } await upgrade(); await loadToday(); await measureAll(); look0 = tidyStyle(await kv('style') || {}, look0); applyStyle(); };
 // Adds what newer versions need to pieces saved by older ones. It only fills gaps, and never changes what she entered.
 const upgrade = async () => { for (const i of items) { let ch = false; if (i.sample && i.seasons === undefined) { Object.assign(i, unTag(i.id.slice(2))); ch = true; } if (i.sample && i.who === undefined) { i.who = whoOf(i.id.slice(2)); ch = true; } if (i.cat === 'bottom' && i.waist === undefined) { i.waist = await waistOf(i).catch(() => .62); ch = true; } if (ch) await put('items', i); } };
 const AI = ['ai/clothes.js', 'ai/ort.js', 'ai/engine.bin', 'ai/model-0.bin', 'ai/model-1.bin'];
@@ -16,12 +16,12 @@ const seed = () => SAMPLES.map(([c, k, name, color], n) => ({ id: 's-' + k, cat:
 const FIRST = 24;
 const moreSamples = async () => {
   if (await kv('seeded') !== 1) return; const all = seed(), old = items.filter(i => all.some(s => s.id === i.id));
-  if (items.length === FIRST && old.length === FIRST && items.every(i => i.sample)) { items = all.map(s => { const o = byId(s.id); return o ? { ...o, made: s.made } : s; }); for (const i of items) await put('items', i); await upgrade(); }
+  if (items.length === FIRST && old.length === FIRST && items.every(i => i.sample)) { items = all.map(s => { const o = byId(s.id); return o ? { ...o, made: s.made } : s; }); for (const i of items) await put('items', i); await upgrade(); await measureAll(); }
   await kv('seeded', 2);
 };
 (async () => {
-  try { db = await openDb(); await load(); if (!await kv('seeded')) { items = seed(); for (const i of items) await put('items', i); await upgrade(); await kv('seeded', 2); } else await moreSamples(); }
-  catch (e) { console.error(e); db = null; items = seed(); await upgrade(); }
+  try { db = await openDb(); await load(); if (!await kv('seeded')) { items = seed(); for (const i of items) await put('items', i); await upgrade(); await measureAll(); await kv('seeded', 2); } else await moreSamples(); }
+  catch (e) { console.error(e); db = null; items = seed(); await upgrade(); await measureAll(); }
   const old = await kv('opened').catch(() => 0); kv('opened', 1)?.catch?.(() => {}); drawCount(); show(old ? 'today' : 'closet');
   if (!framed && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(async () => {
     // Keep the cutout tool on the phone too, so adding clothes works offline.

@@ -19,10 +19,12 @@ let shape = { on: true, sh: 18, wa: 13, hi: 16.5, him: { sh: 21.5, wa: 15.5, hi:
 const dims = who => who === 'm' ? shape.him : shape;
 const whoIn = f => { if (shape.kind === 'w' || shape.kind === 'm') return shape.kind; let n = 0; for (const i of idsOf(f).map(byId)) if (i) n += i.who === 'm' ? 1 : i.who === 'w' || i.cat === 'dress' ? -1 : 0; return n > 0 ? 'm' : n < 0 ? 'w' : f?.who || 'w'; };
 const BW = 110, BH = 176, CX = 55;
-const figure = who => {
-  const { sh, wa, hi } = dims(who), nk = who === 'm' ? 1.3 : 1, half = s => [[3.4 * nk, 21], [3.5 * nk, 25, 3.6 * nk, 27, 5 * nk, 28.5], [9, 30.5, sh - 3, 30, sh - .5, 33.5], [sh + .6, 36, sh - 1.5, 41, sh - 2.5, 45], [sh - 2.5, 53, wa + .6, 57, wa, 64], [wa + .4, 71, hi - 1, 73, hi, 84], [hi, 97, hi * .5 + 4.2, 112, hi * .4 + 4.4, 122], [hi * .4 + 5, 134, 9, 148, 8, 160], [8.5, 165, 11, 168, 10, 170], [4, 170], [3, 166, 4, 160, 3.6, 154], [3, 140, 2.6, 126, 1.8, 114], [1.2, 104, .6, 96, 0, 91]].map(p => p.map((v, i) => i % 2 ? v : CX + s * v).join(' ')).map((p, i) => (i ? p.split(' ').length > 2 ? 'C' : 'L' : `M${CX} 21L`) + p).join('') + `L${CX} 21Z`;
-  return `<svg class="figure" viewBox="0 0 ${BW} ${BH}" aria-hidden="true"><ellipse cx="${CX}" cy="13.5" rx="7.3" ry="9.8" class="f1"/><path d="M${CX} 3.700A7.3 9.8 0 0 1 ${CX} 23.300Z" class="f2"/><path d="${half(-1)}" class="f1"/><path d="${half(1)}" class="f1"/><path d="${half(1)}" class="f2"/></svg>`;
+// The outline of each half. feet moves each lower leg sideways, so that it comes out of its own trouser leg.
+const figurePaths = (who, feet = [0, 0]) => {
+  const { sh, wa, hi } = dims(who), nk = who === 'm' ? 1.3 : 1, half = s => [[3.4 * nk, 21], [3.5 * nk, 25, 3.6 * nk, 27, 5 * nk, 28.5], [9, 30.5, sh - 3, 30, sh - .5, 33.5], [sh + .6, 36, sh - 1.5, 41, sh - 2.5, 45], [sh - 2.5, 53, wa + .6, 57, wa, 64], [wa + .4, 71, hi - 1, 73, hi, 84], [hi, 97, hi * .5 + 4.2, 112, hi * .4 + 4.4, 122], [hi * .4 + 5, 134, 9, 148, 8, 160], [8.5, 165, 11, 168, 10, 170], [4, 170], [3, 166, 4, 160, 3.6, 154], [3, 140, 2.6, 126, 1.8, 114], [1.2, 104, .6, 96, 0, 91]].map(p => p.map((v, i) => i % 2 ? v : (CX + s * (v + (s < 0 ? feet[0] : feet[1]) * lim((p[i + 1] - 91) / 70, 0, 1))).toFixed(2)).join(' ')).map((p, i) => (i ? p.split(' ').length > 2 ? 'C' : 'L' : `M${CX} 21L`) + p).join('') + `L${CX} 21Z`;
+  return { head: `M${CX - 7.3} 13.5a7.3 9.8 0 1 0 14.6 0a7.3 9.8 0 1 0 -14.6 0Z`, face: `M${CX} 3.7A7.3 9.8 0 0 1 ${CX} 23.3Z`, left: half(-1), right: half(1) };
 };
+const figure = (who, feet) => { const p = figurePaths(who, feet); return `<svg class="figure" viewBox="0 0 ${BW} ${BH}" aria-hidden="true"><path d="${p.head}${p.left}${p.right}" class="f1"/><path d="${p.face}${p.right}" class="f2"/></svg>`; };
 const EXTRA = [['hat', /\b(hat|cap|beanie|beret|fedora|visor)\b/i], ['eyes', /glasses|shades|sunnies/i], ['tie', /\b(neck|bow)?tie\b(?!-)/i], ['neck', /scarf|necklace|pendant|collar/i], ['waist', /\bbelt\b/i]];
 const kindOf = it => EXTRA.find(([, r]) => r.test(`${it.name} ${it.note || ''}`))?.[0];
 const lim = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -45,16 +47,31 @@ const place = (it, slot, n, who) => {
   else if (slot === 'extra') { const k = kindOf(it); z = 50; if (k === 'hat') y = Math.max(0, 12 - h); else if (k === 'eyes') y = 13 - h / 2; else if (k === 'neck') y = 25; else if (k === 'tie') { y = 30; z = 27; } else if (k === 'waist') y = 62; else { x = 12; y = 26 + n * 26; } }
   return { x: x - w / 2 + (+it.dx || 0), y: y + (+it.dy || 0), w, h, z };
 };
-const board = (f, tag = 'span', bare) => {
-  const out = [], who = whoIn(f);
+const ANKLE = 5.8; // how far each ankle of the figure is from the middle
+// Where every piece goes. Shoes come last because they follow the legs of the trousers.
+const layout = f => {
+  const who = whoIn(f), out = []; let feet = [ANKLE, ANKLE], shoes = null;
   for (const s of SLOTS) [].concat(f[s.id] || []).map(byId).filter(Boolean).forEach((it, n) => {
-    const p = place(it, s.id, n, who), open = (s.id === 'jacket' || s.id === 'layer') && (f.top || f.dress || s.id === 'jacket' && f.layer) && !f.shut?.includes(s.id), u = src(it); if (s.id === 'bottom' && f.tuck) p.z = 25;
-    const pic = `<img src="${u}" alt="${tag === 'button' ? '' : esc(it.name)}" draggable="false">`, st = (z, extra = '') => `style="left:${(p.x / BW * 100).toFixed(2)}%;top:${(p.y / BH * 100).toFixed(2)}%;width:${(p.w / BW * 100).toFixed(2)}%;height:${(p.h / BH * 100).toFixed(2)}%;z-index:${z}${extra}"`;
-    // Worn open: the two halves swing apart, with the dark inside of the back behind everything.
-    if (open) out.push(`<span class="piece lining" ${st(8)} aria-hidden="true"><img src="${u}" alt=""></span>`);
-    out.push(`<${tag} class="piece${it.wish ? ' wish' : ''}${open ? ' open' : ''}" data-slot="${s.id}" data-id="${esc(it.id)}" ${st(p.z)} ${tag === 'button' ? `aria-label="Adjust ${esc(it.name)}"` : ''}>${open ? `<i class="ol">${pic}</i>` + ['il', 'ir', 'or'].map(c => `<i class="${c}"><img src="${u}" alt="" draggable="false"></i>`).join('') : pic}${it.wish ? HEART : ''}</${tag}>`);
+    const p = place(it, s.id, n, who), { legs, crotch } = s.id === 'bottom' && fits.get(it.front) || {}; if (s.id === 'bottom' && f.tuck) p.z = 25; Object.assign(p, { it, slot: s.id });
+    // Trousers are about 28 cm from waist to crotch, which gives their true length even when a photo shows the legs apart.
+    if (legs) { const long = 28 / Math.max(crotch, .2); if (!it.sample && !it.k && long > p.h) p.h = Math.min(long > 84 ? 102 : long, p.h * 1.5); if (p.y + p.h > 146 && p.y + p.h < 163 && !it.k && !it.dy) p.h = 163 - p.y; if (p.y + p.h > 125) feet = [CX - p.x - legs[0] * p.w, p.x + legs[1] * p.w - CX].map(v => lim(v, 4.5, 19)); }
+    p.open = (s.id === 'jacket' || s.id === 'layer') && !!(f.top || f.dress || s.id === 'jacket' && f.layer) && !f.shut?.includes(s.id); if (s.id === 'shoes') shoes = p; out.push(p);
   });
-  return `<div class="board">${shape.on && !bare ? figure(who) : ''}${out.join('')}</div>`;
+  const m = shoes && fits.get(shoes.it.front);
+  if (m) {
+    const it = shoes.it, k = lim(+it.k || 1, .5, 2), w = (m.side ? 17 : 10.5) * k, h = (m.side ? Math.min(26 / m.ratio, /boot|wellie/i.test(it.name) ? 40 : 16) : Math.min(10.5 / m.ratio, 15)) * k, out = m.side ? feet[0] + feet[1] < 13 ? 3.4 : 2.2 : 0, dx = +it.dx || 0, y = 173 - h + (+it.dy || 0), xl = CX - feet[0] - out - w / 2 + dx, xr = CX + feet[1] + out - w / 2 + dx;
+    // Side-on shoes point outwards, one each way. Shoes seen from the front keep their own left and right.
+    Object.assign(shoes, { x: xl, y, w: xr + w - xl, h, pair: [{ u: m.l, x: xl, w, flip: m.one && m.right }, { u: m.r, x: xr, w, flip: m.one && !m.right }] });
+  }
+  return { who, feet: feet.map(v => v - ANKLE), list: out };
+};
+const board = (f, tag = 'span', bare) => {
+  const { who, feet, list } = layout(f), pc = v => `${(v * 100).toFixed(2)}%`;
+  return `<div class="board">${shape.on && !bare ? figure(who, feet) : ''}${list.map(p => {
+    const { it, open } = p, u = src(it), alt = tag === 'button' ? '' : esc(it.name), pic = p.pair ? p.pair.map((s, i) => `<i class="foot" style="left:${pc((s.x - p.x) / p.w)};width:${pc(s.w / p.w)}"><img src="${s.u}" alt="${i ? '' : alt}" draggable="false"${s.flip ? ' class="flip"' : ''}></i>`).join('') : `<img src="${u}" alt="${alt}" draggable="false">`, st = z => `style="left:${pc(p.x / BW)};top:${pc(p.y / BH)};width:${pc(p.w / BW)};height:${pc(p.h / BH)};z-index:${z}"`;
+    // Worn open: the two halves swing apart, with the dark inside of the back behind everything.
+    return `${open ? `<span class="piece lining" ${st(8)} aria-hidden="true"><img src="${u}" alt=""></span>` : ''}<${tag} class="piece${it.wish ? ' wish' : ''}${open ? ' open' : ''}" data-slot="${p.slot}" data-id="${esc(it.id)}" ${st(p.z)} ${tag === 'button' ? `aria-label="Adjust ${esc(it.name)}"` : ''}>${open ? `<i class="ol">${pic}</i>` + ['il', 'ir', 'or'].map(c => `<i class="${c}"><img src="${u}" alt="" draggable="false"></i>`).join('') : pic}${it.wish ? HEART : ''}</${tag}>`;
+  }).join('')}</div>`;
 };
 
 /* ---------- choosing what goes together ---------- */
@@ -143,6 +160,7 @@ $('tweak').onclick = guard(async e => {
   st.addEventListener('pointerup', guard(async e => { const o = d; d = null; if (!o?.moved) return; o.it.dx = +lim(o.dx + (e.clientX - o.x) * o.k, -60, 60).toFixed(1); o.it.dy = +lim(o.dy + (e.clientY - o.y) * o.k, -120, 120).toFixed(1); drawOutfit(); await put('items', o.it); }));
   st.addEventListener('pointercancel', () => { d = null; });
   st.onclick = e => { const p = e.target.closest('button.piece'); if (p) { if (p.dataset.id !== sel) { sel = p.dataset.id; slot = p.dataset.slot; keepScroll(() => drawOutfit()); $('slots').querySelector('[aria-pressed=true]').scrollIntoView({ block: 'nearest', inline: 'center' }); } } else if (sel) { sel = null; keepScroll(() => drawOutfit()); } }; }
+$('shareFit').onclick = () => idsOf(fit).some(byId) ? shareFit(fit) : toast('Pick some clothes first');
 $('clear').onclick = guard(async () => { fit = {}; drawOutfit(); await saveFit(); });
 $('surprise').onclick = guard(async () => { const f = suggest({ skip: [fit], who: other(fit) }); if (!f) return toast('Add some clothes first'); sound('mix'); fit = f; sel = null; drawOutfit(true); await saveFit(); });
 $('saveLook').onclick = guard(async () => { const n = await ask('Name this look', '', `Look ${looks.length + 1}`, 'Save'); if (!n) return; const l = { id: uid(), name: n, fit: tidyFit(fit), worn: [], made: Date.now() }; await put('looks', l); looks.unshift(l); sound('done'); toast(`${n} is saved in Looks`); });
@@ -154,5 +172,6 @@ $('lookGrid').onclick = e => { if (e.target.id === 'goFit') return show('outfit'
 const drawLook = () => { $('lName').textContent = look.name; $('lStage').innerHTML = board(look.fit); $('lSub').textContent = wornText(look.worn); $('lWear').textContent = look.worn.includes(today()) ? 'Not wearing it after all' : 'Wearing this today'; };
 $('lWear').onclick = guard(async () => { const d = today(), off = look.worn.includes(d); look.worn = off ? look.worn.filter(x => x !== d) : [...look.worn, d].sort(); await put('looks', look); await setWorn(look.fit, d, !off); if (!off) sound('done'); drawLook(); drawLooks(); });
 $('lLoad').onclick = guard(async () => { fit = without(look.fit, id => !byId(id)); await saveFit(); $('lookBox').close(); show('outfit'); });
+$('lShare').onclick = () => shareFit(look.fit, look.name);
 $('lDel').onclick = guard(async () => { if (!await ask('Delete this look?', 'The clothes stay in the closet.', null, 'Delete')) return; await del('looks', look.id); looks = looks.filter(l => l !== look); $('lookBox').close(); drawLooks(); });
 $('lClose').onclick = () => $('lookBox').close();

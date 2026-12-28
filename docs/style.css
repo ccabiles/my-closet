@@ -178,3 +178,7 @@ ol{padding-left:22px;margin:0 0 12px}li{margin:7px 0}li::marker{color:var(--cher
 .pickrow{padding:4px 0!important;margin:0}.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px;margin-bottom:16px}.sheet .picks .opt,.sheet .picks .opt[aria-pressed=true]{display:block;min-height:0;height:88px;padding:8px}.picks .opt:not([aria-pressed=true]) img{opacity:.5}.picks img{width:100%;height:100%;object-fit:contain;display:block}
 #cutTools .acts+.acts,#cutParts+.acts{margin-top:9px}
 .lead{text-align:left!important;margin-bottom:8px}
+/* shoes, one under each leg, and sharing */
+.foot{position:absolute;top:0;bottom:0}.foot .flip{transform:scaleX(-1)}
+.ico{flex:0 0 50px!important;width:50px;padding:0!important}.today{position:relative}.corner{position:absolute;z-index:3;right:14px;top:14px;height:50px;border-radius:50%}
+#shot{display:grid;place-items:center;min-height:min(46dvh,420px);margin-bottom:14px}#shot canvas{height:min(46dvh,420px);width:auto;max-width:100%;border-radius:20px;box-shadow:var(--s2)}#shBody>.wide{margin-top:12px}#shNote{margin-top:12px}

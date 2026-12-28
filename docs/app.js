@@ -351,7 +351,7 @@ $('eSave').onclick = guard(async () => {
     const old = E.it, it = old ? { ...old } : { id: uid(), worn: [], made: Date.now() };
     if (!old || E.newFront) { const t = Cutout.trim(E.res); it.front = await Cutout.blob(t); it.ratio = t.width / t.height; if (old) { delete it.sample; delete it.who; if (E.back === old.back && typeof E.back === 'string') E.back = null; } }
     it.back = E.back || null; it.cat = E.cat; it.color = E.color || 'White'; it.seasons = E.seasons; it.occ = E.occ; if (!old || E.newFront || old.cat !== it.cat) it.waist = await waistOf(it); it.note = $('eNote').value.trim(); it.brand = $('eBrand').value.trim(); it.size = $('eSize').value.trim(); if (E.wish) { it.wish = true; it.price = $('ePrice').value.trim(); it.shop = $('eShop').value.trim(); } else delete it.wish; it.name = $('eName').value.trim() || `${it.color} ${it.cat === 'shoes' ? 'shoes' : cat(it.cat).one}`;
-    await put('items', it); if (old) { items[items.indexOf(old)] = it; if (old.cat !== it.cat && has(fit, it.id)) { takeOff(it.id); await saveFit(); } } else items.unshift(it);
+    await measure(it); await put('items', it); if (old) { items[items.indexOf(old)] = it; if (old.cat !== it.cat && has(fit, it.id)) { takeOff(it.id); await saveFit(); } } else items.unshift(it);
     navigator.storage?.persist?.().catch(() => {});
     if (sections.some(s => inSec(s, it) !== E.secs.includes(s.id))) { for (const s of sections) if (inSec(s, it) !== E.secs.includes(s.id)) setSec(s, it, E.secs.includes(s.id)); await saveSections(); }
     const where = it.wish ? 'wishlist' : 'closet', more = old ? null : E.parts?.find(p => p !== E.part && !p.done); if (E.part) E.part.done = true;
