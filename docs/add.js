@@ -57,7 +57,7 @@ let line = Promise.resolve();
 const addPhotos = files => {
   if (!jobs) asked = 0; const mine = E; jobs += files.length; asked += files.length; if (!batchOn() && !E.draft) showBatch(); else drawBatch();
   for (const f of files) line = line.then(async () => {
-    try { if (mine !== E) return; const say = p => p < 1 && drawBatch(`Getting the cutout tool ready, ${Math.round(p * 100)}%. This happens once.`), l = await readPhoto(f, say); if (mine !== E) return; drafts.push(...l); await keepDrafts(); }
+    try { if (mine !== E) return; const say = p => p < 1 && drawBatch(`Getting the cutout tool ready, ${Math.round(p * 100)}%. This happens once.`), l = await readPhoto(f, say); if (mine !== E) return; drafts.push(...l); await keepDrafts(); if (l.length > 1) await endTip(); }
     catch (e) { if (mine === E && e.message !== 'closed') { console.error(e); toast('That photo could not be opened'); } }
     finally { if (mine === E) { jobs--; drawBatch(); if (!jobs && drafts.length) sound('ready'); } }
   });
@@ -84,3 +84,11 @@ $('bSecs').onclick = e => { const k = e.target.closest('button')?.dataset.k; if 
 $('bMore').onchange = guard(async e => { const l = pictures(e.target.files); e.target.value = ''; if (l.length) await addPhotos(l); });
 $('bNone').onclick = guard(async () => { if (jobs || !await ask('Throw these away?', 'The pieces on this screen have not been added yet.', null, 'Throw away')) return; drafts = []; await keepDrafts(); $('editor').close(); });
 const drawBrands = () => { $('brands').innerHTML = [...new Set(items.map(i => i.brand).filter(Boolean))].map(b => `<option value="${esc(b)}">`).join(''); };
+
+// Tells people once, on Today and in the closet, that one photo can add several pieces. The add screen always shows it.
+const DEMO = ['tee', 'darkjeans', 'sneakers', 'tote'], demo = () => `<div class="snap">${DEMO.map(k => `<img src="img/${k}.webp" alt="">`).join('')}</div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg><div class="got">${DEMO.map(k => `<i><img src="img/${k}.webp" alt=""></i>`).join('')}</div>`;
+let tipSeen = true;
+const drawTip = () => { const on = !tipSeen && (view === 'today' || view === 'closet'); $('tip').hidden = !on; if (on && !$('tip').innerHTML) $('tip').innerHTML = `<div class="demo">${demo()}</div><p><strong>Add several pieces with one photo.</strong> Lay them out with a gap between each, and the app cuts out and names every one.</p><div class="acts"><button id="tipNo">Got it</button><button class="main" id="tipTry">Try it</button></div>`; };
+const endTip = async () => { if (tipSeen) return; tipSeen = true; drawTip(); await kv('tipMulti', 1); };
+$('tip').onclick = guard(async e => { const id = e.target.closest('button')?.id; if (!id) return; if (id === 'tipTry') openEditor(); await endTip(); });
+$('pickDemo').innerHTML = demo();

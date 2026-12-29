@@ -24,6 +24,7 @@
 </header>
 
 <main>
+  <div id="tip" class="card" hidden></div>
   <section id="today" class="view" hidden></section>
 
   <section id="closet" class="view" hidden>
@@ -82,7 +83,8 @@
   <div id="pick">
     <label class="big" for="files">Take or choose photos<input id="files" type="file" accept="image/*" multiple></label>
     <button class="big plain" id="paste" hidden>Paste a cutout</button>
-    <h3>The app cuts the clothes out and names them</h3>
+    <div class="demo" id="pickDemo"></div>
+    <h3>One photo can add several pieces</h3>
     <ol id="wishTips" hidden>
       <li>Use a photo from a shop or a screenshot.</li>
       <li>If there is more than one thing in it, tap Pick one piece and draw a box around the one you want.</li>
@@ -90,7 +92,7 @@
     </ol>
     <ol id="ownTips">
       <li>Lay clothes flat on the bed or floor, off their hangers, and photograph them from straight above.</li>
-      <li>One photo can hold several pieces. Leave a clear gap between them.</li>
+      <li>Leave a clear gap between them. The app cuts each one out and names it.</li>
       <li>Check them all on one screen, then add them together.</li>
     </ol>
     <p>A picture saved from the shop's website works too, and you can pick lots of photos at once. Photos never leave your phone.</p>

@@ -268,7 +268,7 @@ const openEditor = it => {
   if (it) { $('eName').value = it.name; $('eNote').value = it.note || ''; $('eBrand').value = it.brand || ''; $('eSize').value = it.size || ''; $('cutTools').hidden = true; $('cutMsg').textContent = ''; showStill(src(it)); drawForm(); $('fixPhoto').hidden = false; } else $('fixPhoto').hidden = true;
   if (it) { $('ePrice').value = it.price || ''; $('eShop').value = it.shop || ''; } drawOwn(); $('editor').showModal(); if (!it && drafts.length) showBatch();
 };
-const drawOwn = () => { $('eOwn').innerHTML = chips([['', 'In my closet'], ['wish', 'On my wishlist']], k => (E.wish ? 'wish' : '') === k); $('eWish').hidden = !E.wish; $('ownTips').hidden = E.wish; $('wishTips').hidden = !E.wish; };
+const drawOwn = () => { $('eOwn').innerHTML = chips([['', 'In my closet'], ['wish', 'On my wishlist']], k => (E.wish ? 'wish' : '') === k); $('eWish').hidden = !E.wish; $('ownTips').hidden = $('pickDemo').hidden = E.wish; $('pick').querySelector('h3').textContent = E.wish ? 'The app cuts the clothes out for you' : 'One photo can add several pieces'; $('wishTips').hidden = !E.wish; };
 $('eOwn').onclick = e => { const b = e.target.closest('button'); if (b) { E.wish = !!b.dataset.k; drawOwn(); } };
 $('eSecs').onclick = e => { const k = e.target.closest('button')?.dataset.k; if (k) { E.secs = E.secs.includes(k) ? E.secs.filter(x => x !== k) : [...E.secs, k]; drawForm(); } };
 const showStill = async u => { const i = new Image(); i.src = u; await i.decode().catch(() => {}); const c = $('cut'); c.width = i.naturalWidth || 1; c.height = i.naturalHeight || 1; c.getContext('2d').drawImage(i, 0, 0); };

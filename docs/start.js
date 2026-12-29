@@ -1,7 +1,7 @@
 // Loads saved data, brings older data up to date, and opens the app.
 const show = v => {
   view = v; for (const s of ['today', 'closet', 'outfit', 'looks']) $(s).hidden = s !== v; for (const b of $('tabs').children) b.dataset.view === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
-  document.querySelector('h1').textContent = { today: 'Today', closet: 'My closet', outfit: 'Outfit', looks: 'Looks' }[v]; document.body.dataset.view = v; if (v === 'today') drawToday(); else if (v === 'closet') drawCloset(); else if (v === 'outfit') { sel = null; drawOutfit(true); } else drawLooks();
+  document.querySelector('h1').textContent = { today: 'Today', closet: 'My closet', outfit: 'Outfit', looks: 'Looks' }[v]; document.body.dataset.view = v; drawTip(); if (v === 'today') drawToday(); else if (v === 'closet') drawCloset(); else if (v === 'outfit') { sel = null; drawOutfit(true); } else drawLooks();
 };
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) { if (b.dataset.view === 'closet' && view === 'closet') only = ''; show(b.dataset.view); scrollTo(0, 0); } };
 $('addBtn').onclick = () => openEditor();
@@ -22,7 +22,7 @@ const moreSamples = async () => {
 (async () => {
   try { db = await openDb(); await load(); if (!await kv('seeded')) { items = seed(); for (const i of items) await put('items', i); await upgrade(); await measureAll(); await kv('seeded', 2); } else await moreSamples(); }
   catch (e) { console.error(e); db = null; items = seed(); await upgrade(); await measureAll(); }
-  const old = await kv('opened').catch(() => 0); kv('opened', 1)?.catch?.(() => {}); drawCount(); show(old ? 'today' : 'closet');
+  const old = await kv('opened').catch(() => 0); kv('opened', 1)?.catch?.(() => {}); if (db) tipSeen = !!await kv('tipMulti').catch(() => 1); drawCount(); show(old ? 'today' : 'closet');
   if (!framed && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(async () => {
     // Keep the cutout tool on the phone too, so adding clothes works offline.
     const c = await caches.open('closet-ai-1'); await c.delete('ai/worker.js'); await c.delete('ai/clothes.js'); for (const f of AI) if (!await c.match(f)) await c.add(f);
