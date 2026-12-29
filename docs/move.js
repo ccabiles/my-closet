@@ -19,11 +19,14 @@ const POSES = [
   { hip: 1, sh: -.8, tilt: 1, head: -4, turn: 14, look: 12, al: 2.8, ar: .6, kl: 1.4 },
 ];
 const ease = (a, b, v) => { const t = lim((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, RAD = Math.PI / 180;
+// How far from the middle of the body the arm begins, at height y.
+const cutAt = (a, y) => { const v = lim(y - 40, 0, a.cut.length - 1.001), i = v | 0; return a.cut[i] + (a.cut[i + 1] - a.cut[i]) * (v - i); };
 // Where a spot of the standing body goes in pose q. arms says where the arms hang.
-const bend = (x, y, q, arms, o, armed = 1) => {
+const bend = (x, y, q, arms, o, armed = 1, part = '') => {
   const d0 = x - CX, s = d0 < 0 ? -1 : 1, a = s < 0 ? arms.l : arms.r; let ax = 99;
   if (armed && y > 30) { const t = y < a.E[1] ? (y - a.S[1]) / (a.E[1] - a.S[1]) : 1 + (y - a.E[1]) / Math.max(1, a.W[1] - a.E[1]); ax = s * ((t < 1 ? a.S[0] + (a.E[0] - a.S[0]) * t : a.E[0] + (a.W[0] - a.E[0]) * Math.min(t, 1.35) - (a.E[0] - a.E[0])) - CX); }
-  const arm = ax < 90 ? ease(ax - 11 + 2.5 * ease(a.E[1], a.W[1], y), ax - 6.500 + 1.5 * ease(a.E[1], a.W[1], y), s * d0) * ease(31, 40, y) * ease(a.H[1] + 15, a.H[1] + 6, y) * armed : 0, Y = y + (34 - y) * arm * (y > 34 ? 1 : 0);
+  let w = ax < 90 ? ease(-2.2, 2.2, s * d0 - cutAt(a, y)) : 0; if (part && a.gap) w += ((part === 'sleeve') - w) * ease(a.gap - 2, a.gap + 5, y);
+  const arm = ax < 90 ? w * ease(31, 40, y) * ease(a.H[1] + 15, a.H[1] + 6, y) * armed : 0, Y = y + (34 - y) * arm * (y > 34 ? 1 : 0);
   if (arm > 0) { const r = (s < 0 ? q.al : -q.ar) * RAD * arm, c = Math.cos(r), n = Math.sin(r), px = x - a.S[0], py = y - a.S[1]; x = a.S[0] + px * c - py * n; y = a.S[1] + px * n + py * c; }
   const d = x - CX, up = ease(62, 36, Y), low = ease(56, 82, Y), u = lim((Y - 90) / 80, 0, 1), side = ease(-3, 3, d0), leg = Math.sin(Math.PI * Math.min(1, u * 1.02));
   let sx = q.sh * up + q.hip * low * (1 - ease(0, 1, u)) + (u > 0 ? side * (q.fr * u + q.kr * leg) - (1 - side) * (q.fl * u + q.kl * leg) : 0);
@@ -51,16 +54,22 @@ const layersOf = async (seen, back, k, front) => {
     const c = document.createElement('canvas'), x = c.getContext('2d'), p = figurePaths(who, feet), me = headFor(who), f1 = front.querySelector('.f1'), f2 = front.querySelector('.f2'); c.width = Math.round(BW * k); c.height = Math.round(BH * k); x.scale(c.width / BW, c.height / BH); x.fillStyle = '#d9d5dc'; x.fillStyle = getComputedStyle(f1).fill; paintFigure(x, p, arms, !!me, getComputedStyle(f2).fill); full(0, c, 'body');
     if (me) { const i = await picture(back ? await nape(who) : src(me, 'img')), h = document.createElement('canvas'), n = Math.round(HS * k); h.width = h.height = n; h.getContext('2d').drawImage(i, 0, 0, n, n); out.push({ z: back ? 48 : .5, c: h, x: back ? BW - HX - HS : HX, y: 0, w: HS, h: HS, kind: 'body', soft: 0, pad: 0 }); }
   }
-  for (const p of list) for (const { z, c } of await paint(p, list, k)) {
+  // A sleeve with a gap beside it becomes a layer of its own, so the body of the coat stays still when the arm moves.
+  const armpit = (c, p, keep) => { const x = c.getContext('2d'); x.save(); x.scale(k, k); x.translate(-p.x, -p.y); x.beginPath(); for (const [a, s] of [[arms.l, -1], [arms.r, 1]]) { if (!a.gap) continue; const top = a.gap - (keep ? 3 : 0); x.moveTo(CX + s * 90, top); for (let y = top; y < 190; y++) x.lineTo(CX + s * cutAt(a, y), y); x.lineTo(CX + s * 90, 190); x.closePath(); } x.globalCompositeOperation = keep ? 'destination-in' : 'destination-out'; x.fill(); x.restore(); return c; };
+  const parts = []; for (const p of list) for (const { z, c } of await paint(p, list, k)) {
+    if (!['jacket', 'layer', 'top'].includes(p.slot) || !(arms.l.gap || arms.r.gap)) { parts.push({ p, z, c }); continue; }
+    const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; t.getContext('2d').drawImage(c, 0, 0); parts.push({ p, z, c: armpit(c, p), part: 'body' }, { p, z: z + .1, c: armpit(t, p, true), part: 'sleeve' });
+  }
+  for (const { p, z, c, part } of parts) {
     // A soft shadow is drawn into each layer, so it falls on whatever is beneath.
-    const pad = 4, t = document.createElement('canvas'), x = t.getContext('2d'); t.width = c.width + 2 * pad * k; t.height = c.height + 2 * pad * k; x.shadowColor = '#1d192247'; x.shadowBlur = 1.3 * k; x.shadowOffsetY = .8 * k; x.drawImage(c, pad * k, pad * k);
-    const kind = p.slot === 'extra' ? p.aside ? 'aside' : kindOf(p.it) : p.slot; out.push({ z, c: t, x: p.x - pad, y: p.y - pad, w: t.width / k, h: t.height / k, kind, soft: softOf(p.it, p.slot), pad, rot: (p.rot || 0) * RAD, open: p.open, box: p, held: kind === 'neck' ? .12 : kind === 'tie' ? .1 : kind === 'bottom' && softOf(p.it, 'bottom') > .5 ? .16 : HELD[kind] ?? .3 });
+    const pad = 4, t = document.createElement('canvas'), x = t.getContext('2d'); t.width = c.width + 2 * pad * k; t.height = c.height + 2 * pad * k; if (part !== 'sleeve') x.shadowColor = '#1d192247'; x.shadowBlur = 1.3 * k; x.shadowOffsetY = .8 * k; x.drawImage(c, pad * k, pad * k);
+    const kind = p.slot === 'extra' ? p.aside ? 'aside' : kindOf(p.it) : p.slot; out.push({ z, c: t, x: p.x - pad, y: p.y - pad, w: t.width / k, h: t.height / k, kind, part, soft: softOf(p.it, p.slot), pad, rot: (p.rot || 0) * RAD, open: p.open, box: p, held: kind === 'neck' ? .12 : kind === 'tie' ? .1 : kind === 'bottom' && softOf(p.it, 'bottom') > .5 ? .16 : HELD[kind] ?? .3 });
   }
   return out.sort((a, b) => a.z - b.z);
 };
 const ready = (gl, l, i) => {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, l.c); for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
-  const small = Math.max(l.w, l.h) < 24, nx = small ? 4 : lim(Math.round(l.w / 2.6), 8, 42), ny = small ? 4 : lim(Math.round(l.h / 3.4), 8, 52); l.c = null; return Object.assign(l, { t, nx, ny, v: new Float32Array((nx + 1) * (ny + 1) * 5), q: 0, qv: 0, e: 0, seed: i * 1.9 });
+  const small = Math.max(l.w, l.h) < 24, nx = small ? 4 : lim(Math.round(l.w / (['jacket', 'layer', 'top'].includes(l.kind) ? 1.3 : 2.6)), 8, 64), ny = small ? 4 : lim(Math.round(l.h / 3.4), 8, 52); l.c = null; return Object.assign(l, { t, nx, ny, v: new Float32Array((nx + 1) * (ny + 1) * 5), q: 0, qv: 0, e: 0, seed: i * 1.9 });
 };
 const O = [0, 0], O2 = [0, 0];
 const shapeLayer = (l, M, q, now, amp) => {
@@ -71,7 +80,7 @@ const shapeLayer = (l, M, q, now, amp) => {
     if (l.kind === 'aside') { O[0] = x; O[1] = y; }
     else if (holds) { const h = holds.length > 1 && x > CX ? holds[1] : holds[0], a = x - h[0], c = y - h[1]; O[0] = h[2] + a * cs - c * ss; O[1] = h[3] + a * ss + c * cs; }
     else {
-      bend(x, y, q, arms, O, l.kind === 'dress' ? b.sleeved ? ease(94, 78, y) : 0 : armed);
+      bend(x, y, q, arms, O, l.kind === 'dress' ? b.sleeved ? ease(94, 78, y) : 0 : armed, l.part);
       if (l.soft && b) {
         const f = lim(((y - b.y) / b.h - l.held) / (1 - l.held), 0, 1.1) ** 1.5, s = x - CX;
         if (f > 0) { const p = s * .3 + l.seed, a = Math.sin(p - t * 2.6 + y * .05) * .65 + Math.sin(s * .55 + t * 1.9 + l.seed * 2) * .35, a2 = Math.sin(y * .13 - t * 3.1 + l.seed);

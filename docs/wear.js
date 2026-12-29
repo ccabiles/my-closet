@@ -63,11 +63,15 @@ const armsOf = (list, who) => {
     const S = [CX + s * (sh - 3.2), 35]; let best = null;
     for (const p of seen) { const o = known(p); if (!o) continue; let top = 0, pts = []; const x0 = Math.max(20.5, sh + 1.5), y1 = p.slot === 'dress' ? 74 : 98;
       for (let v = 0; v < o.h; v += 2) for (let u = 0; u < o.w; u += 2) { if (o.a[v * o.w + u] <= 200) continue; const X = p.x + u / o.w * p.w, Y = p.y + v / o.h * p.h, d = s * (X - CX); if (d < x0 || Y < 31 || Y > y1) continue; const q = d + Y * .45; pts.push([X, Y, q]); top = Math.max(top, q); }
-      const e = pts.filter(q => q[2] > top - 4.5), n = e.length; if (!n) continue; const t = [e.reduce((a, q) => a + q[0], 0) / n - s, e.reduce((a, q) => a + q[1], 0) / n], r = Math.hypot(t[0] - S[0], t[1] - S[1]); far.set(p, Math.max(far.get(p) || 0, r)); p.sleeved = r > 7; if (!best || r > best.r) best = { t, r }; }
+      const e = pts.filter(q => q[2] > top - 4.5), n = e.length; if (!n) continue; const t = [e.reduce((a, q) => a + q[0], 0) / n - s, e.reduce((a, q) => a + q[1], 0) / n], r = Math.hypot(t[0] - S[0], t[1] - S[1]); far.set(p, Math.max(far.get(p) || 0, r)); p.sleeved = r > 7; if (!best || r > best.r) best = { t, r, p, o }; }
     let E, W; const go = (a, len, d) => [a[0] + s * Math.sin(d) * len, a[1] + Math.cos(d) * len];
     if (best && best.r >= 40) { W = best.t; const m = Math.min(1, 62 / best.r); W = [S[0] + (W[0] - S[0]) * m, S[1] + (W[1] - S[1]) * m]; E = [(S[0] + W[0]) / 2 + s * .8, (S[1] + W[1]) / 2]; }
     else { const d = best && best.r > 7 ? lim(Math.atan2(s * (best.t[0] - S[0]), best.t[1] - S[1]), .1, .5) : .19; E = go(S, 27, d); W = go(E, 25, d * .5); }
-    const l = Math.hypot(W[0] - E[0], W[1] - E[1]) || 1, u = [0, 1].map(k => (W[k] - E[k]) / l); return { S, E, W, H: [W[0] + u[0] * 4.6, W[1] + u[1] * 4.6] };
+    const l = Math.hypot(W[0] - E[0], W[1] - E[1]) || 1, u = [0, 1].map(k => (W[k] - E[k]) / l); // Where the arm parts from the body, row by row from 40 cm down: in the gap beside the sleeve, if the picture has one.
+    const raw = [...Array(75)].map((_, i) => { const y = 40 + i, m = y < E[1] ? S[0] + (E[0] - S[0]) * (y - S[1]) / (E[1] - S[1]) : E[0] + (W[0] - E[0]) * Math.min(1.2, (y - E[1]) / Math.max(1, W[1] - E[1])), ax = s * (m - CX), plain = ax - (best && best.r >= 40 ? 6.5 : 5); if (!best || best.r < 40) return [plain, 0];
+      for (let d = ax + 2; d > Math.max(9, ax - 13); d -= .4) if (!solid(best.p, best.o, CX + s * d, y) && d < ax - 1.5) { let e = d; while (e > 9 && !solid(best.p, best.o, CX + s * e, y)) e -= .4; return e > 9 ? [Math.min((d + e) / 2, e + 2.3), 1] : [plain, 0]; } return [plain, 0]; }), hits = raw.map((r, i) => r[1] ? i : -1).filter(i => i >= 0), full = raw.map((r, i) => { if (r[1] || !hits.length) return r[0]; const n = hits.reduce((a, b) => Math.abs(b - i) < Math.abs(a - i) ? b : a); return i > n ? raw[n][0] : raw[n][0] + (r[0] - raw[n][0]) * Math.min(1, (n - i) / 12); });
+    const cut = full.map((_, i) => { let t = 0, n = 0; for (let j = Math.max(0, i - 2); j <= Math.min(74, i + 2); j++) { t += full[j]; n++; } return t / n; });
+    return { S, E, W, H: [W[0] + u[0] * 4.6, W[1] + u[1] * 4.6], cut, gap: hits.length > 8 && 40 + hits[0] < W[1] - 6 ? 40 + hits[0] : 0 };
   }, l = side(-1), r = side(1);
   // Clothes not measured yet, or photographed with their sleeves folded in, are shown without arms.
   return { l, r, hide: cl.some(p => !known(p)) || seen.some(p => (p.slot === 'jacket' || KNIT.test(p.it.name)) && !SLEEVELESS.test(p.it.name) && (far.get(p) || 0) < 9) };
