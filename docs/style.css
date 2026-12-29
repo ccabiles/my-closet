@@ -182,3 +182,7 @@ ol{padding-left:22px;margin:0 0 12px}li{margin:7px 0}li::marker{color:var(--cher
 .foot{position:absolute;top:0;bottom:0}.foot .flip{transform:scaleX(-1)}
 .ico{flex:0 0 50px!important;width:50px;padding:0!important}.today{position:relative}.corner{position:absolute;z-index:3;right:14px;top:14px;height:50px;border-radius:50%}
 #shot{display:grid;place-items:center;min-height:min(46dvh,420px);margin-bottom:14px}#shot canvas{height:min(46dvh,420px);width:auto;max-width:100%;border-radius:20px;box-shadow:var(--s2)}#shBody>.wide{margin-top:12px}#shNote{margin-top:12px}
+/* your own head on the figure */
+.myhead{position:absolute;top:0;height:auto;pointer-events:none;-webkit-user-drag:none}#headRow button{margin-top:10px}
+#hdWrap{display:grid;place-items:center}#hdCan{width:min(100%,46dvh,380px);height:auto;aspect-ratio:1;border-radius:24px;box-shadow:var(--s2);touch-action:none;cursor:grab}#hdMsg{margin-top:12px}#hdOpts{margin:14px 0 4px}#shBody label:not(.pack,.big){display:block}
+#shBody label.big{display:grid;margin:12px 0;font-weight:700}
