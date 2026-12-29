@@ -65,12 +65,12 @@ const layout = f => {
   }
   return { who, feet: feet.map(v => v - ANKLE), list: out };
 };
-const board = (f, tag = 'span', bare) => {
-  const { who, feet, list } = layout(f), pc = v => `${(v * 100).toFixed(2)}%`;
-  return `<div class="board">${shape.on && !bare ? figure(who, feet) : ''}${list.map(p => {
-    const { it, open } = p, u = src(it), alt = tag === 'button' ? '' : esc(it.name), pic = p.pair ? p.pair.map((s, i) => `<i class="foot" style="left:${pc((s.x - p.x) / p.w)};width:${pc(s.w / p.w)}"><img src="${s.u}" alt="${i ? '' : alt}" draggable="false"${s.flip ? ' class="flip"' : ''}></i>`).join('') : `<img src="${u}" alt="${alt}" draggable="false">`, st = z => `style="left:${pc(p.x / BW)};top:${pc(p.y / BH)};width:${pc(p.w / BW)};height:${pc(p.h / BH)};z-index:${z}"`;
+const board = (f, tag = 'span', bare, seen = layout(f), back) => {
+  const { who, feet, list } = seen, pc = v => `${(v * 100).toFixed(2)}%`;
+  return `<div class="board${back ? ' behind' : ''}"${back ? ' aria-hidden="true"' : ''}>${shape.on && !bare ? back ? figureBack(who, feet) : figure(who, feet) : ''}${list.map(p => {
+    const { it, open } = p, u = p.src ? src({ front: p.src }) : src(it), alt = tag === 'button' ? '' : esc(it.name), pic = p.pair ? p.pair.map((s, i) => `<i class="foot" style="left:${pc((s.x - p.x) / p.w)};width:${pc(s.w / p.w)}"><img src="${s.u}" alt="${i ? '' : alt}" draggable="false"${s.flip ? ' class="flip"' : ''}></i>`).join('') : `<img src="${u}" alt="${alt}" draggable="false"${p.flip ? ' class="flip"' : ''}>`, st = (z, m) => `style="left:${pc(p.x / BW)};top:${pc(p.y / BH)};width:${pc(p.w / BW)};height:${pc(p.h / BH)};z-index:${z}${m ? `;${m}` : ''}"`, { css, mark } = under(p, list);
     // Worn open: the two halves swing apart, with the dark inside of the back behind everything.
-    return `${open ? `<span class="piece lining" ${st(8)} aria-hidden="true"><img src="${u}" alt=""></span>` : ''}<${tag} class="piece${it.wish ? ' wish' : ''}${open ? ' open' : ''}" data-slot="${p.slot}" data-id="${esc(it.id)}" ${st(p.z)} ${tag === 'button' ? `aria-label="Adjust ${esc(it.name)}"` : ''}>${open ? `<i class="ol">${pic}</i>` + ['il', 'ir', 'or'].map(c => `<i class="${c}"><img src="${u}" alt="" draggable="false"></i>`).join('') : pic}${it.wish ? HEART : ''}</${tag}>`;
+    return `${open ? `<span class="piece lining" ${st(8)} aria-hidden="true"><img src="${u}" alt=""></span>` : ''}<${tag} class="piece${it.wish ? ' wish' : ''}${open ? ' open' : ''}" data-slot="${p.slot}" data-id="${esc(it.id)}" ${st(p.z, css)} ${mark} ${tag === 'button' ? `aria-label="Adjust ${esc(it.name)}"` : ''}>${open ? `<i class="ol">${pic}</i>` + ['il', 'ir', 'or'].map(c => `<i class="${c}"><img src="${u}" alt="" draggable="false"></i>`).join('') : pic}${it.wish ? HEART : ''}</${tag}>`;
   }).join('')}</div>`;
 };
 
@@ -124,7 +124,7 @@ const chips = (l, on) => l.map(([id, n]) => `<button type="button" class="chip" 
 const settle = (el, delay = 0) => el.animate([{ transform: 'translateY(-26px) rotate(-5deg)', opacity: 0 }, { transform: 'translateY(5px) rotate(2deg)', opacity: 1, offset: .55 }, { transform: 'none' }], { duration: 440, delay, easing: 'ease-out', fill: 'backwards' });
 const drawOutfit = drop => {
   if (sel && !has(fit, sel)) sel = null; const any = idsOf(fit).some(byId);
-  $('stage').innerHTML = board(fit, 'button') + (any || shape.on ? '' : '<div class="hint"><h2>What are we wearing?</h2><p>Pick pieces below, or tap Surprise me.</p></div>');
+  $('stage').innerHTML = board(fit, 'button') + (any ? TURN(fit) : '') + (any || shape.on ? '' : '<div class="hint"><h2>What are we wearing?</h2><p>Pick pieces below, or tap Surprise me.</p></div>');
   if (sel) $('stage').querySelector(`button[data-id="${CSS.escape(sel)}"]`)?.classList.add('sel');
   if (drop === true && !calm) $('stage').querySelectorAll('button.piece').forEach((p, i) => settle(p, i * 70));
   const it = sel && byId(sel), s = it && SLOTS.find(x => [].concat(fit[x.id] || []).includes(sel))?.id; $('fitActs').hidden = !!it; $('tweak').hidden = !it;
@@ -169,7 +169,7 @@ $('saveLook').onclick = guard(async () => { const n = await ask('Name this look'
 let look = null;
 const drawLooks = () => $('lookGrid').innerHTML = looks.map(l => `<button class="look" data-id="${esc(l.id)}"><div class="stage">${board(l.fit)}</div><strong>${esc(l.name)}</strong><small>${wornText(l.worn)}</small></button>`).join('') || '<div class="empty"><h2>No saved looks yet</h2><p>Put an outfit together and tap Save look to keep it here.</p><button class="main" id="goFit">Make an outfit</button></div>';
 $('lookGrid').onclick = e => { if (e.target.id === 'goFit') return show('outfit'); const b = e.target.closest('.look'); if (!b) return; look = looks.find(l => l.id === b.dataset.id); drawLook(); $('lookBox').showModal(); };
-const drawLook = () => { $('lName').textContent = look.name; $('lStage').innerHTML = board(look.fit); $('lSub').textContent = wornText(look.worn); $('lWear').textContent = look.worn.includes(today()) ? 'Not wearing it after all' : 'Wearing this today'; };
+const drawLook = () => { $('lName').textContent = look.name; $('lStage').innerHTML = board(look.fit) + TURN(look.fit); $('lSub').textContent = wornText(look.worn); $('lWear').textContent = look.worn.includes(today()) ? 'Not wearing it after all' : 'Wearing this today'; };
 $('lWear').onclick = guard(async () => { const d = today(), off = look.worn.includes(d); look.worn = off ? look.worn.filter(x => x !== d) : [...look.worn, d].sort(); await put('looks', look); await setWorn(look.fit, d, !off); if (!off) sound('done'); drawLook(); drawLooks(); });
 $('lLoad').onclick = guard(async () => { fit = without(look.fit, id => !byId(id)); await saveFit(); $('lookBox').close(); show('outfit'); });
 $('lShare').onclick = () => shareFit(look.fit, look.name);

@@ -21,6 +21,7 @@ const outfitPicture = async (f, name) => {
         const b = document.createElement('canvas'), z = b.getContext('2d'); b.width = l.width; b.height = l.height; z.drawImage(i, .24 * iw, 0, .52 * iw, ih, .24 * bw, 0, .52 * bw, bh); z.globalCompositeOperation = 'source-atop'; z.fillStyle = '#00000094'; z.fillRect(0, 0, b.width, b.height); draws.push([8, b, bx, by]);
       } else y.drawImage(i, 0, 0, bw, bh);
     }
+    const over = overs(p, list); if (over.length && (await Promise.all([p, ...over].map(q => outlineOf(shownPic(q))))).every(Boolean)) { const m = underMask(p, over); if (m) { y.globalCompositeOperation = 'destination-in'; y.drawImage(m, 0, 0, bw, bh); } }
     draws.push([p.z, l, bx, by]);
   }
   x.shadowColor = '#1d192247'; x.shadowBlur = 14; x.shadowOffsetY = 8; for (const [, l, a, b] of draws.sort((a, b) => a[0] - b[0])) x.drawImage(l, a, b); x.shadowColor = 'transparent';
