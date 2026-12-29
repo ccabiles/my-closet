@@ -130,14 +130,14 @@ const drawOutfit = drop => {
   const it = sel && byId(sel), s = it && SLOTS.find(x => [].concat(fit[x.id] || []).includes(sel))?.id; $('fitActs').hidden = !!it; $('tweak').hidden = !it;
   if (it) { const o = s === 'jacket' || s === 'layer' ? `<button data-t="shut">${fit.shut?.includes(s) ? 'Wear open' : 'Close it'}</button>` : s === 'top' && fit.bottom ? `<button data-t="tuck">${fit.tuck ? 'Untuck' : 'Tuck in'}</button>` : '';
     $('tweak').innerHTML = `<button data-t="less">Smaller</button><button data-t="more">Bigger</button>${o}${it.k || it.dx || it.dy ? '<button data-t="reset">Reset</button>' : ''}<button data-t="off">Take off</button><button class="main" data-t="done">Done</button>`; $('tweak').dataset.slot = s; }
-  $('going').innerHTML = chips([['', 'Anything'], ...OCCS], k => going === k);
+  $('going').innerHTML = `<button class="chip ai" data-ask>${SPARK}Ask AI</button>` + chips([['', 'Anything'], ...OCCS], k => going === k);
   $('slots').innerHTML = SLOTS.map(c => `<button data-cat="${c.id}" class="${fit[c.id]?.length ? 'has' : ''}" aria-pressed="${slot === c.id}">${c.name}</button>`).join('');
   const c = SLOTS.find(x => x.id === slot), fits = i => (!going || !i.occ?.length || i.occ.includes(going)), list = items.filter(i => i.cat === (c.from || c.id) && (fits(i) && (!i.wish || look0.wishFit) || has(fit, i.id)));
   $('tray').innerHTML = list.length ? list.map(i => `<button data-id="${esc(i.id)}" aria-label="${esc(i.name)}" aria-pressed="${[].concat(fit[slot] || []).includes(i.id)}"><img src="${src(i)}" alt="">${i.wish ? HEART : ''}</button>`).join('') : `<p>${items.some(i => i.cat === (c.from || c.id)) ? 'Nothing here is tagged for this. Try Anything.' : 'Nothing here yet. Add some from the Closet.'}</p>`;
   $('saveLook').disabled = $('clear').disabled = !any;
 };
 const keepScroll = f => { const a = $('tray').scrollLeft, b = $('slots').scrollLeft, c = $('going').scrollLeft; f(); $('tray').scrollLeft = a; $('slots').scrollLeft = b; $('going').scrollLeft = c; };
-$('going').onclick = e => { const b = e.target.closest('button'); if (b) { going = b.dataset.k; keepScroll(() => drawOutfit()); $('tray').scrollLeft = 0; } };
+$('going').onclick = e => { const b = e.target.closest('button'); if (b && 'ask' in b.dataset) return openAsk(); if (b) { going = b.dataset.k; keepScroll(() => drawOutfit()); $('tray').scrollLeft = 0; } };
 $('slots').onclick = e => { const b = e.target.closest('button'); if (b) { slot = b.dataset.cat; sel = null; keepScroll(() => drawOutfit()); $('tray').scrollLeft = 0; } };
 $('tray').onclick = guard(async e => {
   const b = e.target.closest('button'); if (!b) return; const id = b.dataset.id, on = [].concat(fit[slot] || []).includes(id), from = b.querySelector('img').getBoundingClientRect(); sel = null;

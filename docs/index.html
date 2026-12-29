@@ -69,6 +69,7 @@
   <div class="info">
     <h2 id="dName"></h2><p id="dSub"></p><p id="dShopP"><a id="dShop" target="_blank" rel="noopener noreferrer" hidden>Open the shop page</a></p>
     <button class="main" id="dAdd"></button>
+    <label class="btn" id="dPhoto" for="dFront">Add a real photo<input id="dFront" type="file" accept="image/*"></label>
     <button id="dWore"></button>
     <button id="dBuy">I bought it</button>
     <button id="dHang">Change hanger</button>
@@ -82,7 +83,7 @@
   <div class="wrap" id="eOwn" role="group" aria-label="Do you own it?"></div>
   <div id="pick">
     <label class="big" for="files">Take or choose photos<input id="files" type="file" accept="image/*" multiple></label>
-    <button class="big plain" id="paste" hidden>Paste a cutout</button>
+    <div class="acts pair"><button id="rcPick">Import a receipt</button><button id="paste" hidden>Paste a cutout</button></div>
     <div class="demo" id="pickDemo"></div>
     <h3>One photo can add several pieces</h3>
     <ol id="wishTips" hidden>
@@ -102,6 +103,7 @@
     <div id="bGrid"></div>
     <div id="bSplit"></div>
     <label class="btn wide" for="bMore">Add more photos<input id="bMore" type="file" accept="image/*" multiple></label>
+    <button class="wide" id="rcMore">Import a receipt</button>
     <div id="bAll"><h3>All of these are good for (leave empty for any)</h3><div class="wrap" id="bOwn" role="group" aria-label="Occasion for all"></div>
     <div id="bSecRow"><h3>Put all of these in</h3><div class="wrap" id="bSecs" role="group" aria-label="Sections for all"></div></div>
     <p>If you close this, the pieces wait here until you come back.</p>
@@ -174,6 +176,8 @@
 <script src="wear.js"></script>
 <script src="share.js"></script>
 <script src="head.js"></script>
+<script src="ask.js"></script>
+<script src="receipt.js"></script>
 <script src="today.js"></script>
 <script src="sections.js"></script>
 <script src="style.js"></script>
