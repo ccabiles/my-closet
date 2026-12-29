@@ -82,18 +82,28 @@
   <div id="pick">
     <label class="big" for="files">Take or choose photos<input id="files" type="file" accept="image/*" multiple></label>
     <button class="big plain" id="paste" hidden>Paste a cutout</button>
-    <h3>The app cuts the clothes out for you</h3>
+    <h3>The app cuts the clothes out and names them</h3>
     <ol id="wishTips" hidden>
       <li>Use a photo from a shop or a screenshot.</li>
       <li>If there is more than one thing in it, tap Pick one piece and draw a box around the one you want.</li>
       <li>If someone is wearing it, tap Someone is wearing it.</li>
     </ol>
     <ol id="ownTips">
-      <li>Take one photo of the front, straight on, with the whole piece in view.</li>
-      <li>Lay it flat, off its hanger, with nothing on top of it.</li>
-      <li>If a bit is wrong, tap it to fix it.</li>
+      <li>Lay clothes flat on the bed or floor, off their hangers, and photograph them from straight above.</li>
+      <li>One photo can hold several pieces. Leave a clear gap between them.</li>
+      <li>Check them all on one screen, then add them together.</li>
     </ol>
     <p>A picture saved from the shop's website works too, and you can pick lots of photos at once. Photos never leave your phone.</p>
+  </div>
+  <div id="batch" hidden>
+    <p id="bMsg" role="status"></p>
+    <div id="bGrid"></div>
+    <div id="bSplit"></div>
+    <label class="btn wide" for="bMore">Add more photos<input id="bMore" type="file" accept="image/*" multiple></label>
+    <div id="bAll"><h3>All of these are good for (leave empty for any)</h3><div class="wrap" id="bOwn" role="group" aria-label="Occasion for all"></div>
+    <div id="bSecRow"><h3>Put all of these in</h3><div class="wrap" id="bSecs" role="group" aria-label="Sections for all"></div></div>
+    <p>If you close this, the pieces wait here until you come back.</p>
+    <button id="bNone" class="danger wide">Throw these away</button></div>
   </div>
   <div id="edit" hidden>
     <div id="cutWrap"><canvas id="cut"></canvas><div id="frame" hidden></div></div>
@@ -111,7 +121,7 @@
     <div id="eSecRow"><h3>Sections</h3><div class="wrap" id="eSecs" role="group" aria-label="Sections"></div></div>
     <h3>Good for (leave empty for any)</h3><div class="wrap" id="eSeasons" role="group" aria-label="Season"></div><div class="wrap" id="eOccs" role="group" aria-label="Occasion"></div>
     <label for="eName">Name</label><input id="eName" autocomplete="off" maxlength="50">
-    <div class="two"><div><label for="eBrand">Brand (optional)</label><input id="eBrand" autocomplete="off" maxlength="40"></div><div><label for="eSize">Size (optional)</label><input id="eSize" autocomplete="off" maxlength="12"></div></div>
+    <div class="two"><div><label for="eBrand">Brand (optional)</label><input id="eBrand" list="brands" autocomplete="off" maxlength="40"></div><div><label for="eSize">Size (optional)</label><input id="eSize" autocomplete="off" maxlength="12"></div></div>
     <h3>Colour</h3><div class="wrap" id="eCols" role="group"></div>
     <label for="eNote">Note</label><input id="eNote" autocomplete="off" maxlength="120" placeholder="Dry clean only, gift from Mum">
     <button id="eDel" class="danger">Delete from closet</button>
@@ -153,9 +163,11 @@
   <label class="btn wide" for="mImport">Restore from a backup<input id="mImport" type="file" accept=".json,application/json"></label></div>
 </dialog>
 
+<datalist id="brands"></datalist>
 <div id="toast" role="status"></div>
 <script src="cutout.js"></script>
 <script src="app.js"></script>
+<script src="add.js"></script>
 <script src="feet.js"></script>
 <script src="wear.js"></script>
 <script src="share.js"></script>

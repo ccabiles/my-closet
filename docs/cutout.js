@@ -13,13 +13,40 @@ const Cutout = {
     return parts.filter(p => p.share > Math.max(...parts.map(q => q.share)) * .08).sort((a, b) => b.share - a.share);
   },
   ask(kind, size, src, say = () => {}) {
-    if (this.w && this.kind !== kind) this.free(); this.kind = kind;
-    if (!this.w) { this.w = new Worker(new URL('ai/clothes.js', document.baseURI), { type: 'module' }); this.jobs = new Map(); this.n = 0;
+    const team = kind === 'worn'; if (this.w && this.team !== team) this.free(); this.team = team; // the large model gets the phone's memory to itself
+    if (!this.w) { this.w = new Worker(new URL('ai/clothes2.js', document.baseURI), { type: 'module' }); this.jobs = new Map(); this.n = 0;
       const fail = m => { for (const j of this.jobs.values()) j.no(new Error(m)); this.jobs.clear(); this.w?.terminate(); this.w = null; };
       this.w.onerror = e => fail(e.message || 'worker'); this.w.onmessage = ({ data: d }) => { if (d.progress !== undefined) { for (const j of this.jobs.values()) j.say(d.progress); return; } const j = this.jobs.get(d.id); this.jobs.delete(d.id); if (j) d.error ? j.no(new Error(d.error)) : j.ok(d.mask); }; }
     const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, size, size); x.drawImage(src, 0, 0, size, size);
     const px = x.getImageData(0, 0, size, size).data, id = ++this.n;
     return new Promise((ok, no) => { this.jobs.set(id, { ok, no, say }); this.w.postMessage({ id, px, kind }); });
+  },
+  // What a cutout shows: a score for each kind of clothing.
+  kind(cut) { const t = this.trim(cut), s = Math.round(Math.max(t.width, t.height) * 1.06), c = document.createElement('canvas'); c.width = c.height = s; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, s, s); x.drawImage(t, (s - t.width) / 2, (s - t.height) / 2); return this.ask('kind', 224, c); },
+  // Separate things in one photo. Gives each one's box and which grid cells are its own, largest first.
+  pieces(mask, w, h) {
+    const k = 200 / Math.max(w, h), W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k)), id = new Int16Array(W * H), out = [];
+    const on = i => mask[Math.min(h - 1, ((i / W | 0) + .5) / k | 0) * w + Math.min(w - 1, (i % W + .5) / k | 0)] > .5;
+    for (let s = 0; s < id.length; s++) { if (id[s] || !on(s)) continue; const n = out.length + 1, st = [s], p = { ids: [n], area: 0, x0: W, y0: H, x1: 0, y1: 0 }; id[s] = n;
+      while (st.length) { const i = st.pop(), x = i % W, y = i / W | 0; p.area++; p.x0 = Math.min(p.x0, x); p.x1 = Math.max(p.x1, x + 1); p.y0 = Math.min(p.y0, y); p.y1 = Math.max(p.y1, y + 1); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = x + a, v = y + b, q = v * W + u; if (u >= 0 && v >= 0 && u < W && v < H && !id[q] && on(q)) { id[q] = n; st.push(q); } } }
+      out.push(p); }
+    const big = Math.max(0, ...out.map(p => p.area)); return { id, W, H, k, list: out.filter(p => p.area > big * .1 && p.area > W * H * .006).sort((a, b) => b.area - a.area).slice(0, 12) };
+  },
+  // The same photo with everything found so far painted over, to look for pieces that were missed.
+  hide(src, g) {
+    const c = document.createElement('canvas'), w = c.width = src.width, h = c.height = src.height, x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0); const im = x.getImageData(0, 0, w, h), d = im.data, near = new Uint8Array(g.W * g.H), sum = [0, 0, 0], hide = []; let n = 0;
+    for (let i = 0; i < near.length; i++) if (g.id[i]) for (let b = -5; b <= 5; b++) for (let a = -5; a <= 5; a++) { const u = i % g.W + a, v = (i / g.W | 0) + b; if (u >= 0 && v >= 0 && u < g.W && v < g.H) near[v * g.W + u] = 1; }
+    for (let i = 0; i < w * h; i++) { if (near[Math.min(g.H - 1, (i / w | 0) * g.k | 0) * g.W + Math.min(g.W - 1, i % w * g.k | 0)]) hide.push(i); else { for (let q = 0; q < 3; q++) sum[q] += d[i * 4 + q]; n++; } }
+    for (const i of hide) for (let q = 0; q < 3; q++) d[i * 4 + q] = n ? sum[q] / n : 255; x.putImageData(im, 0, 0); return c;
+  },
+  // Cuts one of those things out of the photo with some room around it, and paints its neighbours over.
+  lift(src, mask, g, p) {
+    const w = src.width, h = src.height, pad = 6, x0 = Math.max(0, (p.x0 - pad) / g.k | 0), y0 = Math.max(0, (p.y0 - pad) / g.k | 0), x1 = Math.min(w, Math.ceil((p.x1 + pad) / g.k)), y1 = Math.min(h, Math.ceil((p.y1 + pad) / g.k)), cw = x1 - x0, ch = y1 - y0;
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, -x0, -y0); const im = x.getImageData(0, 0, cw, ch), d = im.data, m = new Float32Array(cw * ch), sum = [0, 0, 0]; let n = 0;
+    const near = new Uint8Array(g.W * g.H); for (let i = 0; i < near.length; i++) if (g.id[i] && !p.ids.includes(g.id[i])) for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) { const u = i % g.W + a, v = (i / g.W | 0) + b; if (u >= 0 && v >= 0 && u < g.W && v < g.H && !p.ids.includes(g.id[v * g.W + u])) near[v * g.W + u] = 1; }
+    const cell = (X, Y) => Math.min(g.H - 1, (Y + y0) * g.k | 0) * g.W + Math.min(g.W - 1, (X + x0) * g.k | 0), hide = [];
+    for (let Y = 0; Y < ch; Y++) for (let X = 0; X < cw; X++) { const i = Y * cw + X, v = mask[(Y + y0) * w + X + x0]; if (near[cell(X, Y)]) hide.push(i); else { m[i] = v; if (v < .1) { sum[0] += d[i * 4]; sum[1] += d[i * 4 + 1]; sum[2] += d[i * 4 + 2]; n++; } } }
+    for (const i of hide) for (let q = 0; q < 3; q++) d[i * 4 + q] = n ? sum[q] / n : 255; x.putImageData(im, 0, 0); return { canvas: c, mask: m };
   },
   free() { this.w?.terminate(); this.w = null; if (this.jobs) { for (const j of this.jobs.values()) j.no(new Error('closed')); this.jobs.clear(); } },
   // Enlarges the small mask to the photo and snaps its edge to the photo's own edges (a guided filter).
