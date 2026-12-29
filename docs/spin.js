@@ -1,12 +1,12 @@
 // Turns the dressed figure around, by a drag or the turn button, to show the whole outfit from behind.
 const TURN = f => `<button type="button" class="turnbtn" aria-label="Turn around" data-fit="${esc(JSON.stringify(f))}"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.700-5.600L20 8.500M20 4v4.500h-4.500M20 12a8 8 0 0 1-13.700 5.600L4 15.500M4 20v-4.500h4.500"/></svg></button>`;
 // Seen from behind, left and right swap. A back photo is used where there is one, otherwise the front is mirrored.
-const FRONTONLY = /necklace|pendant|brooch/i;
+const FRONTONLY = /necklace|pendant|brooch|choker|locket/i;
 const behind = f => {
-  const { who, feet, list } = layout(f), flipX = (x, w) => BW - x - w;
-  return { who, feet: [feet[1], feet[0]], list: list.filter(p => !(p.slot === 'extra' && (['eyes', 'tie'].includes(kindOf(p.it)) || FRONTONLY.test(p.it.name)))).map(p => ({ ...p, x: flipX(p.x, p.w), open: false, src: p.pair ? undefined : p.it.back || p.it.front, flip: !p.pair && !p.it.back, pair: p.pair && [...p.pair].reverse().map(s => ({ ...s, x: flipX(s.x, s.w), flip: !s.flip })) })) };
+  const { who, feet, arms, list } = layout(f), flipX = (x, w) => BW - x - w, turned = a => Object.fromEntries(Object.entries(a).map(([k, [x, y]]) => [k, [BW - x, y]]));
+  return { who, feet: [feet[1], feet[0]], arms: arms && { ...arms, l: turned(arms.r), r: turned(arms.l) }, list: list.filter(p => !(p.slot === 'extra' && (['eyes', 'tie'].includes(kindOf(p.it)) || FRONTONLY.test(p.it.name)))).map(p => ({ ...p, x: flipX(p.x, p.w), rot: p.rot ? -p.rot : 0, ...(p.slot === 'extra' && kindOf(p.it) === 'neck' ? { h: p.h * .17, crop: [0, 0, 1, .17] } : {}), open: false, src: p.pair ? undefined : p.it.back || p.it.front, flip: !p.pair && !p.it.back, pair: p.pair && [...p.pair].reverse().map(s => ({ ...s, x: flipX(s.x, s.w), flip: !s.flip })) })) };
 };
-const figureBack = (who, feet) => { const p = figurePaths(who, feet), me = headFor(who), skin = skinOf(who); return `<svg class="figure" viewBox="0 0 ${BW} ${BH}"><path d="${me ? '' : p.head}${p.left}${p.right}" class="f1"${skin ? ` style="fill:${skin}"` : ''}/><path d="${me ? '' : p.face}${p.right}" class="f2"/></svg>${me ? `<img class="myhead nape" data-nape="${who}" alt="" style="left:${(BW - HX - HS) / BW * 100}%;width:${HS / BW * 100}%">` : ''}`; };
+const figureBack = (who, feet, arms) => { const p = figurePaths(who, feet), me = headFor(who), skin = skinOf(who); return `<svg class="figure" viewBox="0 0 ${BW} ${BH}"><path d="${me ? '' : p.head}${p.left}${p.right}" class="f1"${skin ? ` style="fill:${skin}"` : ''}/>${armSvg(arms, skin)}<path d="${me ? '' : p.face}${p.right}" class="f2"/></svg>${me ? `<img class="myhead nape" data-nape="${who}" alt="" style="left:${(BW - HX - HS) / BW * 100}%;width:${HS / BW * 100}%">` : ''}`; };
 // The back of someone's own head: the outline of the photo, filled with the colour of their hair.
 const napes = new Map(), nape = async who => {
   const h = headFor(who); if (!h) return ''; if (napes.has(h.img)) return napes.get(h.img);

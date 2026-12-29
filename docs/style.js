@@ -8,7 +8,7 @@ const tidyHang = h => { const o = {}; if (FITKEYS.hangS(h?.s)) o.s = h.s; if (is
 // Reads styles saved by any version. Older ones had one hanger shape, and oak was the default rather than a choice.
 const tidyStyle = (d, now) => {
   const o = { ...now, by: { ...now.by } }, take = (to, from) => { for (const [k, ok] of Object.entries(FITKEYS)) if (ok(from[k])) to[k] = from[k]; return to; };
-  if (WALLS.some(w => w[0] === d.wall)) o.wall = d.wall; if (typeof d.sound === 'boolean') o.sound = d.sound; if (isTint(d.shelf)) o.shelf = d.shelf; for (const k of ['wishShow', 'wishFit']) if (typeof d[k] === 'boolean') o[k] = d[k]; if (d.group === 'sec' || d.group === 'type') o.group = d.group;
+  if (WALLS.some(w => w[0] === d.wall)) o.wall = d.wall; if (typeof d.sound === 'boolean') o.sound = d.sound; if (isTint(d.shelf)) o.shelf = d.shelf; for (const k of ['wishShow', 'wishFit', 'move']) if (typeof d[k] === 'boolean') o[k] = d[k]; if (d.group === 'sec' || d.group === 'type') o.group = d.group;
   if (d.hangS) { take(o, d); o.by = {}; for (const [k, v] of Object.entries(d.by || {})) if (v && (cat(k).hang || isSec(k))) o.by[k] = take({}, v); }
   else { if (isTint(d.rail)) o.rail = d.rail; if (isTint(d.hang) && d.hang !== 'oak') { o.hang = o.shelf = d.hang; o.hangS = 'wood'; } }
   return o;

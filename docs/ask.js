@@ -18,7 +18,7 @@ const fitOf = l => {
   const f = {}, of = c => l.filter(i => i.cat === c).map(i => i.id), [dress] = of('dress'), tops = of('top'), coats = of('jacket');
   if (dress) { f.dress = dress; if (tops[0]) f.layer = tops[0]; } else { if (tops[0]) f.top = tops[0]; if (tops[1]) f.layer = tops[1]; const b = of('bottom')[0]; if (b) f.bottom = b; }
   if (f.top && f.layer && KNIT.test(byId(f.top).name) && !KNIT.test(byId(f.layer).name)) [f.top, f.layer] = [f.layer, f.top];
-  if (coats[0]) f.jacket = coats[0]; if (of('shoes')[0]) f.shoes = of('shoes')[0]; if (of('bag')[0]) f.bag = of('bag')[0]; f.extra = of('extra'); return tidyFit(f);
+  if (coats[0]) f.jacket = coats[0]; if (of('shoes')[0]) f.shoes = of('shoes')[0]; if (of('bag')[0]) f.bag = of('bag')[0]; f.extra = [...of('hat'), ...of('jewel'), ...of('extra')]; return tidyFit(f);
 };
 const openAsk = () => {
   const l = askList(), d = $('sheet'), body = $('shBody'); if (l.length < 2) return toast('Add some clothes first'); let fitsIn = [];

@@ -3,7 +3,9 @@ const KINDS = [['T-shirt', 'top', 'wm'], ['Shirt', 'top', ''], ['Blouse', 'top',
   ['Cardigan', 'jacket', 'mc'], ['Jacket', 'jacket', 'mc'], ['Denim jacket', 'jacket', 'm'], ['Leather jacket', 'jacket', 'mc'], ['Coat', 'jacket', 'c'], ['Puffer', 'jacket', 'c'], ['Blazer', 'jacket', ''],
   ['Dress', 'dress', ''], ['Evening dress', 'dress', ''], ['Jeans', 'bottom', ''], ['Trousers', 'bottom', ''], ['Leggings', 'bottom', ''], ['Shorts', 'bottom', 'w'], ['Skirt', 'bottom', ''],
   ['Sneakers', 'shoes', ''], ['Boots', 'shoes', 'mc'], ['Heels', 'shoes', ''], ['Sandals', 'shoes', 'w'], ['Shoes', 'shoes', ''], ['Handbag', 'bag', ''], ['Tote bag', 'bag', ''], ['Backpack', 'bag', ''],
-  ['Hat', 'extra', ''], ['Cap', 'extra', ''], ['Beanie', 'extra', 'c'], ['Scarf', 'extra', 'mc'], ['Belt', 'extra', ''], ['Sunglasses', 'extra', ''], ['Tie', 'extra', ''], ['Jewellery', 'extra', ''], ['Watch', 'extra', ''], ['Gloves', 'extra', 'c']];
+  ['Hat', 'hat', ''], ['Cap', 'hat', ''], ['Beanie', 'hat', 'c'], ['Scarf', 'extra', 'mc'], ['Belt', 'extra', ''], ['Sunglasses', 'extra', ''], ['Tie', 'extra', ''], ['Jewellery', 'jewel', ''], ['Watch', 'jewel', ''], ['Gloves', 'extra', 'c'],
+  // The recogniser doesn't know these apart, so they are only there to be picked by hand.
+  ['Necklace', 'jewel', ''], ['Earrings', 'jewel', ''], ['Bracelet', 'jewel', ''], ['Ring', 'jewel', '']];
 const kindInfo = n => KINDS.find(k => k[0] === n), SEAS = { w: 'warm', m: 'mild', c: 'cold' };
 const seasonsOf = n => [...(kindInfo(n)?.[2] || '')].map(x => SEAS[x]);
 const lowKind = n => /^T-/.test(n) ? n : n.toLowerCase(), nameOf = (color, kind, c) => `${color} ${kind ? lowKind(kind) : c === 'shoes' ? 'shoes' : cat(c).one}`;
@@ -12,13 +14,13 @@ let drafts = [], jobs = 0, asked = 0; // drafts: pieces waiting for a check, { i
 
 // The best category first, then the best kind within it.
 const guessKind = async cut => {
-  try { const p = await Cutout.kind(cut), by = {}; KINDS.forEach((k, i) => { by[k[1]] = (by[k[1]] || 0) + p[i]; }); const c = Object.keys(by).sort((a, b) => by[b] - by[a])[0]; let n = -1; KINDS.forEach((k, i) => { if (k[1] === c && (n < 0 || p[i] > p[n])) n = i; }); return { cat: c, kind: KINDS[n][0], sure: by[c] > .7 }; }
+  try { const p = await Cutout.kind(cut), by = {}; KINDS.forEach((k, i) => { by[k[1]] = (by[k[1]] || 0) + (p[i] || 0); }); const c = Object.keys(by).sort((a, b) => by[b] - by[a])[0]; let n = -1; KINDS.forEach((k, i) => { if (k[1] === c && (n < 0 || p[i] > p[n])) n = i; }); return { cat: c, kind: KINDS[n][0], sure: by[c] > .7 }; }
   catch (e) { if (e.message === 'closed') throw e; console.warn('kind model', e); return { cat: CATS.some(c => c.id === only) ? only : 'top', kind: '', sure: false }; }
 };
 const finish = (photo, mask) => { const r = Cutout.hasAlpha(photo) ? photo : Cutout.remove(photo, 22, [], mask).canvas; return { raw: r, cut: Cutout.trim(Cutout.light(photo, r, mask)) }; };
 const jpeg = c => new Promise(ok => c.toBlob(ok, 'image/jpeg', .9));
 const draftOf = async (photo, mask, from, g) => { const { raw, cut } = finish(photo, mask); g ||= await guessKind(raw); return { id: uid(), from, photo: Cutout.hasAlpha(photo) ? await Cutout.blob(photo) : await jpeg(photo), cut: await Cutout.blob(cut), color: Cutout.colour(cut, COLS), seasons: seasonsOf(g.kind), ...g }; };
-const PAIRS = ['shoes'], pairKinds = ['Gloves', 'Jewellery'];
+const PAIRS = ['shoes'], pairKinds = ['Gloves', 'Jewellery', 'Earrings'];
 const readPhoto = async (file, say, whole) => {
   const photo = await Cutout.load(file, 1200), from = uid(); if (Cutout.hasAlpha(photo)) return [await draftOf(photo, null, from)];
   const look = c => Cutout.find(c, say).catch(e => { if (e.message === 'closed') throw e; console.warn('cutout model', e); return null; });
@@ -42,7 +44,7 @@ const readPhoto = async (file, say, whole) => {
 const keepDrafts = () => kv('drafts', drafts)?.catch?.(e => console.warn('drafts', e));
 const tidyDrafts = l => (Array.isArray(l) ? l : []).filter(d => d?.cut instanceof Blob && d.photo instanceof Blob && CATS.some(c => c.id === d.cat));
 const pic = d => src({ front: d.cut });
-const kindMenu = d => CATS.map(c => `<optgroup label="${c.name}">${KINDS.filter(k => k[1] === c.id).map(k => `<option value="${k[0]}"${d.kind === k[0] ? ' selected' : ''}>${k[0]}</option>`).join('')}<option value="*${c.id}"${!d.kind && d.cat === c.id ? ' selected' : ''}>Other ${c.one}</option></optgroup>`).join('');
+const kindMenu = d => CATS.map(c => `<optgroup label="${c.name}">${KINDS.filter(k => k[1] === c.id).map(k => `<option value="${k[0]}"${d.kind === k[0] ? ' selected' : ''}>${k[0] === 'Jewellery' ? 'Jewelry' : k[0]}</option>`).join('')}<option value="*${c.id}"${!d.kind && d.cat === c.id ? ' selected' : ''}>Other ${c.one}</option></optgroup>`).join('');
 const batchOn = () => !$('batch').hidden;
 const showBatch = () => { E.draft = null; E.queue = []; E.total = 0; E.parts = E.part = null; $('pick').hidden = $('edit').hidden = true; $('batch').hidden = $('eSave').hidden = false; $('eTitle').textContent = 'Check and add'; $('eCancel').textContent = 'Close'; $('editor').scrollTop = 0; drawBatch(); };
 const drawBatch = msg => {

@@ -27,7 +27,9 @@ const measure = async it => {
   const key = it.front; if (!key || fits.has(key)) return; fits.set(key, null);
   try {
     const v = pictureOf(it), c = await Cutout.load(typeof v === 'string' ? await (await fetch(v)).blob() : v, 420);
-    if (it.cat === 'shoes') {
+    if (it.cat === 'jewel') { // earrings: one for each ear
+      const [a, b] = splitPair(c) || []; if (a && b) fits.set(key, { l: await urlOf(a), r: await urlOf(b), ratio: (a.width / a.height + b.width / b.height) / 2 }); else { const u = await urlOf(c); fits.set(key, { l: u, r: u, one: true, right: true, ratio: c.width / c.height }); }
+    } else if (it.cat === 'shoes') {
       const two = it.sample && v !== it.front ? null : splitPair(c), [a, b] = two || []; 
       if (a && b && a.width < a.height * 1.3 && b.width < b.height * 1.3) fits.set(key, { side: false, l: await urlOf(a), r: await urlOf(b), ratio: (a.width / a.height + b.width / b.height) / 2 });
       else { const one = a ? (a.width * a.height > b.width * b.height ? a : b) : nearShoe(c), u = await urlOf(one); fits.set(key, { side: one.width > one.height * .85 || /boot|wellie/i.test(it.name), l: u, r: u, one: true, right: it.sample && v !== it.front ? true : toeRight(one), ratio: one.width / one.height }); }
@@ -37,4 +39,4 @@ const measure = async it => {
     }
   } catch (e) { fits.delete(key); console.warn('shoes', e); }
 };
-const measureAll = () => Promise.all(items.filter(i => i.cat === 'shoes' || i.cat === 'bottom').map(measure));
+const measureAll = () => Promise.all(items.filter(i => i.cat === 'shoes' || i.cat === 'bottom' || kindOf(i) === 'ears').map(measure));
