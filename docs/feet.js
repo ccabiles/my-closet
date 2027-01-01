@@ -33,10 +33,17 @@ const measure = async it => {
       const two = it.sample && v !== it.front ? null : splitPair(c), [a, b] = two || []; 
       if (a && b && a.width < a.height * 1.3 && b.width < b.height * 1.3) fits.set(key, { side: false, l: await urlOf(a), r: await urlOf(b), ratio: (a.width / a.height + b.width / b.height) / 2 });
       else { const one = a ? (a.width * a.height > b.width * b.height ? a : b) : nearShoe(c), u = await urlOf(one); fits.set(key, { side: one.width > one.height * .85 || /boot|wellie/i.test(it.name), l: u, r: u, one: true, right: it.sample && v !== it.front ? true : toeRight(one), ratio: one.width / one.height }); }
-    } else {
+    } else if (it.cat === 'hat' || kindOf(it) === 'hat') { // how wide the part round the head is, and where its middle is
+      const { w, h, d } = outline(c), l = []; for (let f = .28; f < .55; f += .03) { const y = h * f | 0; let a = -1, b = -1; for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 128) { if (a < 0) a = x; b = x; } if (a >= 0) l.push([b - a + 1, (a + b) / 2]); }
+      if (l.length) { const m = l.sort((a, b) => a[0] - b[0])[l.length >> 1]; fits.set(key, { crown: Math.max(.3, m[0] / w), mid: m[1] / w }); }
+    } else if (['top', 'jacket', 'dress'].includes(it.cat)) { // how wide the body is, without sleeves that hang clear of it
+      const { w, h, d } = outline(c), on = (x, y) => d[(y * w + x) * 4 + 3] > 128, l = [], [f0, f1] = it.cat === 'dress' ? [.18, .36] : [.5, .85];
+      for (let f = f0; f < f1; f += .03) { const y = h * f | 0, m = w >> 1; let a = m, b = m; while (a > w * .3 && !on(a, y)) a--; while (b < w * .7 && !on(b, y)) b++; while (a > 0 && on(a - 1, y)) a--; while (b < w - 1 && on(b + 1, y)) b++; if (b - a > w * .15) l.push((b - a + 1) / w); }
+      if (l.length > 2) fits.set(key, { torso: l.sort((a, b) => a - b)[l.length >> 1] });
+    } else if (it.cat === 'bottom') {
       const { w, h, d } = outline(c), runs = y => { const o = []; let s = -1; for (let x = 0; x <= w; x++) { const on = x < w && d[(y * w + x) * 4 + 3] > 128; if (on && s < 0) s = x; if (!on && s >= 0) { if (x - s > w * .1) o.push([s, x]); s = -1; } } return o; };
       for (let f = .97; f > .5; f -= .03) { const r = runs(Math.min(h - 1, h * f | 0)); if (r.length === 2) { const m = r.map(([a, b]) => (a + b) / 2 / w); if (m[1] - m[0] > .2) { let y = h * f | 0; while (y > 0 && runs(y).length === 2) y--; fits.set(key, { legs: m, crotch: y / h }); break; } } }
     }
   } catch (e) { fits.delete(key); console.warn('shoes', e); }
 };
-const measureAll = () => Promise.all(items.filter(i => i.cat === 'shoes' || i.cat === 'bottom' || kindOf(i) === 'ears').map(measure));
+const measureAll = () => Promise.all([...items.filter(i => ['shoes', 'bottom', 'hat'].includes(i.cat) || ['ears', 'hat'].includes(kindOf(i)) || !i.sample && ['top', 'jacket', 'dress'].includes(i.cat)).map(measure), ...Object.values(heads).map(measureHead)]);

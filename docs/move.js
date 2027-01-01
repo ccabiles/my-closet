@@ -23,16 +23,16 @@ const ease = (a, b, v) => { const t = lim((v - a) / (b - a), 0, 1); return t * t
 const cutAt = (a, y) => { const v = lim(y - 40, 0, a.cut.length - 1.001), i = v | 0; return a.cut[i] + (a.cut[i + 1] - a.cut[i]) * (v - i); };
 // Where a spot of the standing body goes in pose q. arms says where the arms hang.
 const bend = (x, y, q, arms, o, armed = 1, part = '') => {
-  const d0 = x - CX, s = d0 < 0 ? -1 : 1, a = s < 0 ? arms.l : arms.r; let ax = 99;
+  const nk = arms.nk || 0, d0 = x - CX, s = d0 < 0 ? -1 : 1, a = s < 0 ? arms.l : arms.r; let ax = 99;
   if (armed && y > 30) { const t = y < a.E[1] ? (y - a.S[1]) / (a.E[1] - a.S[1]) : 1 + (y - a.E[1]) / Math.max(1, a.W[1] - a.E[1]); ax = s * ((t < 1 ? a.S[0] + (a.E[0] - a.S[0]) * t : a.E[0] + (a.W[0] - a.E[0]) * Math.min(t, 1.35) - (a.E[0] - a.E[0])) - CX); }
-  let w = ax < 90 ? ease(-2.2, 2.2, s * d0 - cutAt(a, y)) : 0; if (part && a.gap) w += ((part === 'sleeve') - w) * ease(a.gap - 2, a.gap + 5, y);
+  let w = ax < 90 ? ease(-2.2, 2.2, s * d0 - cutAt(a, y)) : 0; if (part === 'torso') w = 0; else if (part === 'limb') w = ax < 90 ? 1 : 0; else if (part && a.gap) w += ((part === 'sleeve') - w) * ease(a.gap - 2, a.gap + 5, y);
   const arm = ax < 90 ? w * ease(31, 40, y) * ease(a.H[1] + 15, a.H[1] + 6, y) * armed : 0, Y = y + (34 - y) * arm * (y > 34 ? 1 : 0);
   if (arm > 0) { const r = (s < 0 ? q.al : -q.ar) * RAD * arm, c = Math.cos(r), n = Math.sin(r), px = x - a.S[0], py = y - a.S[1]; x = a.S[0] + px * c - py * n; y = a.S[1] + px * n + py * c; }
   const d = x - CX, up = ease(62, 36, Y), low = ease(56, 82, Y), u = lim((Y - 90) / 80, 0, 1), side = ease(-3, 3, d0), leg = Math.sin(Math.PI * Math.min(1, u * 1.02));
   let sx = q.sh * up + q.hip * low * (1 - ease(0, 1, u)) + (u > 0 ? side * (q.fr * u + q.kr * leg) - (1 - side) * (q.fl * u + q.kl * leg) : 0);
   let sy = d * Math.tan(q.tilt * RAD) * up + d * Math.tan(q.ht * RAD) * low * ease(118, 86, Y) - Math.abs(q.hip) * .16 * ease(150, 80, Y) - (q.breath || 0) * ease(70, 40, Y) * (arm ? 1 : .8);
-  const hd = ease(30, 23, y), t = (q.turn + q.look * hd) * RAD, R = 8 * hd + (1 - hd) * (15 * ease(170, 95, Y) + 4), z = R * Math.max(0, 1 - (d / (R + 4)) ** 2);
-  x = CX + d * Math.cos(t) + z * Math.sin(t) * .85; if (hd) { const r = q.head * RAD * hd, px = x - CX, py = y - 27; x = CX + px * Math.cos(r) - py * Math.sin(r); y = 27 + px * Math.sin(r) + py * Math.cos(r); }
+  const hd = ease(30 + nk, 23 + nk, y), t = (q.turn + q.look * hd) * RAD, R = 8 * hd + (1 - hd) * (15 * ease(170, 95, Y) + 4), z = R * Math.max(0, 1 - (d / (R + 4)) ** 2);
+  x = CX + d * Math.cos(t) + z * Math.sin(t) * .85; if (hd) { const r = q.head * RAD * hd, px = x - CX, py = y - 27 - nk; x = CX + px * Math.cos(r) - py * Math.sin(r); y = 27 + nk + px * Math.sin(r) + py * Math.cos(r); }
   o[0] = x + sx; o[1] = y + sy; return o;
 };
 
@@ -49,10 +49,12 @@ const openFilm = () => {
 const grid = (gl, nx, ny) => { const k = nx + 'x' + ny; if (!film.ib.has(k)) { const l = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + nx + 1; l.push(a, b, a + 1, a + 1, b, b + 1); } const e = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, e); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(l), gl.STATIC_DRAW); film.ib.set(k, { e, n: l.length }); } return film.ib.get(k); };
 // Everything on one side of the figure as layers, from back to front.
 const layersOf = async (seen, back, k, front) => {
-  const { who, feet, arms, list } = seen, out = [], full = (z, c, kind) => out.push({ z, c, x: 0, y: 0, w: BW, h: BH, kind, soft: 0, pad: 0 });
+  const { who, feet, arms, list } = seen, out = [], full = (z, c, kind, part) => out.push({ z, c, x: 0, y: 0, w: BW, h: BH, kind, part, soft: 0, pad: 0 });
   if (shape.on) {
-    const c = document.createElement('canvas'), x = c.getContext('2d'), p = figurePaths(who, feet), me = headFor(who), f1 = front.querySelector('.f1'), f2 = front.querySelector('.f2'); c.width = Math.round(BW * k); c.height = Math.round(BH * k); x.scale(c.width / BW, c.height / BH); x.fillStyle = '#d9d5dc'; x.fillStyle = getComputedStyle(f1).fill; paintFigure(x, p, arms, !!me, getComputedStyle(f2).fill); full(0, c, 'body');
-    if (me) { const i = await picture(back ? await nape(who) : src(me, 'img')), h = document.createElement('canvas'), n = Math.round(HS * k); h.width = h.height = n; h.getContext('2d').drawImage(i, 0, 0, n, n); out.push({ z: back ? 48 : .5, c: h, x: back ? BW - HX - HS : HX, y: 0, w: HS, h: HS, kind: 'body', soft: 0, pad: 0 }); }
+    const c = document.createElement('canvas'), x = c.getContext('2d'), p = figurePaths(who, feet), me = headFor(who), f1 = front.querySelector('.f1'), f2 = front.querySelector('.f2'); c.width = Math.round(BW * k); c.height = Math.round(BH * k); x.scale(c.width / BW, c.height / BH); x.fillStyle = '#d9d5dc'; x.fillStyle = getComputedStyle(f1).fill; const skin = x.fillStyle, dark = getComputedStyle(f2).fill; paintFigure(x, p, null, !!me, dark); full(0, c, 'body', 'torso');
+    // The arms are a layer of their own, so that the hips stay put when an arm swings past them.
+    if (arms && !arms.hide) { const a = document.createElement('canvas'), y = a.getContext('2d'), r = new Path2D(armPath(arms.r)); a.width = c.width; a.height = c.height; y.scale(c.width / BW, c.height / BH); y.fillStyle = skin; y.fill(new Path2D(armPath(arms.l))); y.fill(r); y.fillStyle = dark; y.fill(r); full(.2, a, 'body', 'limb'); }
+    if (me) { const i = await picture(back ? await nape(who) : src(me, 'img')), h = document.createElement('canvas'), hb = headBox(who), n = Math.round(hb.w * k); h.width = h.height = n; h.getContext('2d').drawImage(i, 0, 0, n, n); out.push({ z: back ? 48 : .5, c: h, x: back ? BW - hb.x - hb.w : hb.x, y: 0, w: hb.w, h: hb.w, kind: 'body', soft: 0, pad: 0 }); }
   }
   // A sleeve with a gap beside it becomes a layer of its own, so the body of the coat stays still when the arm moves.
   const armpit = (c, p, keep) => { const x = c.getContext('2d'); x.save(); x.scale(k, k); x.translate(-p.x, -p.y); x.beginPath(); for (const [a, s] of [[arms.l, -1], [arms.r, 1]]) { if (!a.gap) continue; const top = a.gap - (keep ? 3 : 0); x.moveTo(CX + s * 90, top); for (let y = top; y < 190; y++) x.lineTo(CX + s * cutAt(a, y), y); x.lineTo(CX + s * 90, 190); x.closePath(); } x.globalCompositeOperation = keep ? 'destination-in' : 'destination-out'; x.fill(); x.restore(); return c; };

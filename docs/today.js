@@ -38,7 +38,7 @@ const drawToday = async () => {
   const own = items.filter(i => !i.sample).length, t = tempOn(d), line = w ? `${esc(city.name)}, ${deg(w.hi)} and ${SKY(w.code)}` : city && !framed ? `${esc(city.name)}, no forecast right now` : 'What is it like out?';
   let h = `<div class="sky"><strong>${line}</strong>${framed ? '' : `<button id="cityBtn">${city ? 'Change city' : 'Use the weather'}</button>`}</div>`;
   if (!w) h += `<div class="row" id="warm">${chips(SEASONS, k => t === k)}</div>`;
-  if (shape.kind === 'auto' && !shape.asked) h += `<div class="card"><p><strong>Whose clothes are these?</strong> Outfits will be shown on a figure to match.</p><div class="row" id="whose">${chips([['w', 'Women’s'], ['m', 'Men’s'], ['auto', 'Both']], () => false)}</div></div>`;
+  if (shape.kind === 'auto' && !shape.asked) h += `<div class="card"><p><strong>Whose clothes are these?</strong> Outfits will be shown on a figure to match.</p><div class="row" id="whose">${chips([['w', 'Women’s'], ['m', 'Men’s'], ['c', 'A child’s'], ['auto', 'A mix']], () => false)}</div></div>`;
   if (needBackup()) h += `<div class="card nudge"><p><strong>${unsaved} change${unsaved === 1 ? '' : 's'} not backed up.</strong> Your closet lives only on this phone.</p><div class="acts"><button id="later">Later</button><button class="main" id="backNow">Back up now</button></div></div>`;
   if (now) h += `<section class="today">${SHAREBTN}<h2>${now.worn ? 'Wearing today' : 'Planned for today'}</h2>${mini(now.fit, true)}<div class="acts"><button data-do="swap">Pick something else</button><button data-do="edit">Change it</button>${now.worn ? '' : '<button class="main" data-do="wear">Wear this</button>'}</div></section>`;
   else {

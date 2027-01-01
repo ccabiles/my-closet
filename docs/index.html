@@ -123,7 +123,7 @@
     <div id="eWish" class="two" hidden><div><label for="eShop">Shop or link</label><input id="eShop" autocomplete="off" maxlength="600"></div><div><label for="ePrice">Price</label><input id="ePrice" autocomplete="off" maxlength="16"></div></div>
     <h3>Where does it go?</h3><div class="wrap" id="eCats" role="group"></div>
     <div id="eSecRow"><h3>Sections</h3><div class="wrap" id="eSecs" role="group" aria-label="Sections"></div></div>
-    <h3>Good for (leave empty for any)</h3><div class="wrap" id="eSeasons" role="group" aria-label="Season"></div><div class="wrap" id="eOccs" role="group" aria-label="Occasion"></div>
+    <h3>Good for (leave empty for any)</h3><div class="wrap" id="eSeasons" role="group" aria-label="Season"></div><div class="wrap" id="eOccs" role="group" aria-label="Occasion"></div><div class="wrap"><button type="button" class="chip" id="eKid" aria-pressed="false">Child’s size</button></div>
     <label for="eName">Name</label><input id="eName" autocomplete="off" maxlength="50">
     <div class="two"><div><label for="eBrand">Brand (optional)</label><input id="eBrand" list="brands" autocomplete="off" maxlength="40"></div><div><label for="eSize">Size (optional)</label><input id="eSize" autocomplete="off" maxlength="12"></div></div>
     <h3>Colour</h3><div class="wrap" id="eCols" role="group"></div>
@@ -160,7 +160,7 @@
   <div class="wrap"><button class="chip" id="figOn" aria-pressed="true">Show the figure</button><button class="chip" id="figMove" aria-pressed="true">Poses and moving fabric</button></div>
   <div class="wrap" id="figKind"></div>
   <div id="headRow"></div>
-  <div id="figSet"><label for="figSh">Shoulders</label><input id="figSh" type="range" min="15" max="26" step=".5"><label for="figWa">Waist</label><input id="figWa" type="range" min="10" max="21" step=".5"><label for="figHi">Hips</label><input id="figHi" type="range" min="14" max="25" step=".5"></div>
+  <div id="figSet"><div id="figAgeRow"><label for="figAge">Younger or older</label><input id="figAge" type="range" min="4" max="12" step="1"></div><label for="figSh">Shoulders</label><input id="figSh" type="range" min="15" max="26" step=".5"><label for="figWa">Waist</label><input id="figWa" type="range" min="10" max="21" step=".5"><label for="figHi">Hips</label><input id="figHi" type="range" min="14" max="25" step=".5"></div>
   <h3>Your clothes</h3>
   <button class="wide" id="mSamples">Remove the sample clothes</button>
   <div id="mBackup"><button class="wide" id="mExport">Save a backup file</button>

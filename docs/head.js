@@ -1,11 +1,17 @@
 // A person's own head on the figure. The photo is cut out on this phone, and it stays here.
-// heads.w and heads.m each hold { src: cutout photo, img: the finished head, t: { x, y, k, r }, hair, match, skin }.
+// heads.w, heads.m and heads.c each hold { src: cutout photo, img: the finished head, t: { x, y, k, r }, hair, match, skin }.
 // x, y is the photo pixel that sits at the middle of the figure's head, k is centimetres per pixel, r is the tilt in degrees.
 let heads = {};
 const HX = 35, HS = 40, HPX = 16, HCY = 13.5; // the finished picture covers 40 x 40 cm of the board, from x 35 and y 0
-const headFor = who => heads[who]?.img ? heads[who] : null;
+// A closet set to a child shows the head that was added before there was a child's figure.
+const headKey = who => heads[who]?.img ? who : who === 'c' && shape.kind === 'c' ? ['w', 'm'].find(k => heads[k]?.img) || who : who;
+const headFor = who => heads[headKey(who)]?.img ? heads[headKey(who)] : null;
+// How wide the head is at the brow with its hair, in centimetres on an adult, so that hats fit it.
+const wides = new Map(), headWide = who => { const h = headFor(who); return lim(h && wides.get(h.img) || 14.6, 13.5, 21); };
+const measureHead = async h => { if (!h?.img || wides.has(h.img)) return; try { const c = await Cutout.load(h.img), S = c.width / HS, l = []; for (let y = 8; y <= 12; y++) { const d = c.getContext('2d').getImageData(0, y * S | 0, c.width, 1).data; let a = -1, b = -1; for (let x = 0; x < c.width; x++) if (d[x * 4 + 3] > 128) { if (a < 0) a = x; b = x; } if (a >= 0) l.push((b - a + 1) / S); } if (l.length) wides.set(h.img, l.sort((a, b) => a - b)[l.length >> 1]); } catch (e) { console.warn('head', e); } };
+const headBox = who => { const s = headUp(who); return { x: CX + (HX - CX) * s, w: HS * s }; };
 const skinOf = who => { const h = headFor(who); return h?.match && /^#[0-9a-f]{6}$/.test(h.skin || '') ? h.skin : ''; };
-const headImg = who => { const h = headFor(who); return h ? `<img class="myhead" src="${src(h, 'img')}" alt="" draggable="false" style="left:${HX / BW * 100}%;width:${HS / BW * 100}%">` : ''; };
+const headImg = who => { const h = headFor(who); return h ? `<img class="myhead" src="${src(h, 'img')}" alt="" draggable="false" style="left:${headBox(who).x / BW * 100}%;width:${headBox(who).w / BW * 100}%">` : ''; };
 const saveHeads = async () => { changed(); await kv('heads', heads); };
 
 // A first guess at where the head is: from the top of the hair down to where the outline narrows at the neck.
@@ -43,7 +49,7 @@ const skinTone = c => { // the middle colour of both cheeks and the forehead
   if (px.length < 50) return ''; return '#' + [0, 1, 2].map(k => px.map(p => p[k]).sort((a, b) => a - b)[px.length >> 1].toString(16).padStart(2, '0')).join('');
 };
 const openHead = who => {
-  const d = $('sheet'), old = heads[who]; let h = null, pic = null, k0 = 1, live = true; $('shTitle').textContent = 'Your head on the figure';
+  const d = $('sheet'), old = headFor(who); let h = null, pic = null, k0 = 1, live = true; $('shTitle').textContent = 'Your head on the figure';
   $('shBody').onchange = null; d.onclose = () => { live = false; Cutout.free(); if (view !== 'closet') show(view); };
   const start = msg => { $('shBody').innerHTML = `<p class="lead">If you like, use a photo of yourself in place of the plain head. It is cut out on this phone and stays here.</p><label class="big" for="hdFile">Take or choose a photo<input id="hdFile" type="file" accept="image/*"></label><ol><li>Face the camera, with your whole head and hair in view.</li><li>Good light and a plain background work best.</li><li>Have only one person in the photo.</li></ol><p id="hdMsg" class="lead" role="status">${msg || ''}</p>`; $('hdFile').onchange = e => { const f = e.target.files[0]; if (f) take(f); }; };
   const take = guard(async f => {
@@ -56,15 +62,15 @@ const openHead = who => {
     <label for="hdK">Size</label><input id="hdK" type="range" min="-100" max="100" value="${Math.round(Math.log2(h.t.k / k0) * 100)}"><label for="hdR">Tilt</label><input id="hdR" type="range" min="-30" max="30" value="${h.t.r}">${h.plain ? '' : `<label for="hdH">Hair below the chin</label><input id="hdH" type="range" min="0" max="20" value="${h.hair}">`}
     <div class="wrap" id="hdOpts"></div><button class="main wide" id="hdSave">Use this</button><div class="acts"><button id="hdNew">Another photo</button>${old ? '<button class="danger" id="hdDel">Remove my photo</button>' : ''}</div>`;
     const c = $('hdCan'), x = c.getContext('2d'), S = 640 / HS, wall = (WALLS.find(w => w[0] === look0.wall) || WALLS[0])[2]; let raf = 0;
-    const draw = () => { raf = 0; if (!live || !$('hdCan')) return; $('hdOpts').innerHTML = chips([['match', 'Match the body to my skin']], () => h.match); const t = document.createElement('canvas'); t.width = t.height = 640; const done = drawHead(t.getContext('2d'), pic, h); h.skin = skinTone(done); x.fillStyle = wall; x.fillRect(0, 0, 640, 640); const p = figurePaths(who); x.save(); x.scale(S, S); x.translate(-HX, 0); x.fillStyle = h.match && h.skin ? h.skin : mixHex(wall, '#ece7eb', .38); x.fill(new Path2D(p.left + p.right)); x.restore(); x.drawImage(t, 0, 0);
+    const draw = () => { raf = 0; if (!live || !$('hdCan')) return; $('hdOpts').innerHTML = chips([['match', 'Match the body to my skin']], () => h.match); const t = document.createElement('canvas'); t.width = t.height = 640; const done = drawHead(t.getContext('2d'), pic, h); h.skin = skinTone(done); x.fillStyle = wall; x.fillRect(0, 0, 640, 640); const p = figurePaths(who), u = headUp(who); x.save(); x.scale(S / u, S / u); x.translate(CX * (u - 1) - HX * u, 0); x.fillStyle = h.match && h.skin ? h.skin : mixHex(wall, '#ece7eb', .38); x.fill(new Path2D(p.left + p.right)); x.restore(); x.drawImage(t, 0, 0);
       x.save(); x.scale(S, S); x.translate(-HX, 0); x.beginPath(); x.ellipse(CX, HCY, 7.3, 9.8, 0, 0, 7); x.setLineDash([.9, .7]); x.lineWidth = .28; x.strokeStyle = '#fff'; x.stroke(); x.lineDashOffset = .8; x.strokeStyle = '#d02349'; x.stroke(); x.restore(); }, soon = () => { raf ||= requestAnimationFrame(draw); };
     $('hdK').oninput = e => { h.t.k = k0 * 2 ** (e.target.value / 100); soon(); }; $('hdR').oninput = e => { h.t.r = +e.target.value; soon(); }; if (!h.plain) $('hdH').oninput = e => { h.hair = +e.target.value; soon(); };
     const at = new Map(), move = (dx, dy) => { const u = HS / c.getBoundingClientRect().width / h.t.k, a = -h.t.r * Math.PI / 180; h.t.x -= (dx * Math.cos(a) - dy * Math.sin(a)) * u; h.t.y -= (dx * Math.sin(a) + dy * Math.cos(a)) * u; };
     c.onpointerdown = e => { e.preventDefault(); at.set(e.pointerId, [e.clientX, e.clientY]); c.setPointerCapture(e.pointerId); }; c.onpointerup = c.onpointercancel = e => { at.delete(e.pointerId); };
     c.onpointermove = e => { const p = at.get(e.pointerId); if (!p) return; const n = [e.clientX, e.clientY], q = [...at].find(([id]) => id !== e.pointerId)?.[1]; if (q) { const f = Math.hypot(n[0] - q[0], n[1] - q[1]) / Math.max(20, Math.hypot(p[0] - q[0], p[1] - q[1])); h.t.k = lim(h.t.k * f, k0 / 2, k0 * 2); $('hdK').value = Math.log2(h.t.k / k0) * 100; } const s = q ? .5 : 1; move((n[0] - p[0]) * s, (n[1] - p[1]) * s); at.set(e.pointerId, n); soon(); };
     $('hdOpts').onclick = e => { if (e.target.closest('button')) { h.match = !h.match; soon(); } }; $('hdNew').onclick = () => start();
-    $('hdSave').onclick = guard(async () => { const t = document.createElement('canvas'); t.width = t.height = HS * HPX; h.skin = skinTone(drawHead(t.getContext('2d'), pic, h)); const s = pic instanceof HTMLCanvasElement ? await Cutout.blob(pic) : old.src; heads[who] = { ...h, src: s, img: await Cutout.blob(t), k0 }; await saveHeads(); sound('done'); d.close(); toast('That’s you on the figure now'); });
-    if (old) $('hdDel').onclick = guard(async () => { if (!await ask('Remove your photo?', 'The figure goes back to the plain head.', null, 'Remove')) return; delete heads[who]; await saveHeads(); d.close(); });
+    $('hdSave').onclick = guard(async () => { const t = document.createElement('canvas'); t.width = t.height = HS * HPX; h.skin = skinTone(drawHead(t.getContext('2d'), pic, h)); const s = pic instanceof HTMLCanvasElement ? await Cutout.blob(pic) : old.src; heads[who] = { ...h, src: s, img: await Cutout.blob(t), k0 }; await measureHead(heads[who]); await saveHeads(); sound('done'); d.close(); toast('That’s you on the figure now'); });
+    if (old) $('hdDel').onclick = guard(async () => { if (!await ask('Remove your photo?', 'The figure goes back to the plain head.', null, 'Remove')) return; delete heads[headKey(who)]; await saveHeads(); d.close(); });
     draw();
   };
   start(); if (old) guard(async () => { pic = await picture(src(old, 'src')); if (!live) return; h = { t: { ...old.t }, hair: old.hair, plain: old.plain, match: old.match }; k0 = old.k0 || h.t.k; adjust(); })();
@@ -72,6 +78,6 @@ const openHead = who => {
 };
 // Heads as they come from this phone or a backup file, checked field by field.
 const tidyHead = h => { const n = (v, a, b) => lim(+v || 0, a, b), t = h?.t || {}; return h?.img && h?.src && +t.k > 0 ? { src: h.src, img: h.img, t: { x: n(t.x, -5000, 5000), y: n(t.y, -5000, 5000), k: n(t.k, 1e-4, 10), r: n(t.r, -30, 30) }, k0: +h.k0 > 0 ? +h.k0 : +t.k, hair: n(h.hair, 0, 20), plain: !!h.plain, match: h.match !== false, skin: /^#[0-9a-f]{6}$/.test(h.skin || '') ? h.skin : '' } : null; };
-const tidyHeads = d => { const o = {}; for (const w of ['w', 'm']) { const h = tidyHead(d?.[w]); if (h) o[w] = h; } return o; };
-const drawHeadRow = () => { const l = shape.kind === 'auto' ? ['w', 'm'] : [shape.kind]; $('headRow').hidden = !shape.on; $('headRow').innerHTML = l.map(w => `<button class="wide" data-head="${w}">${heads[w] ? 'Change your photo' : 'Use your own head'}${l.length > 1 ? w === 'w' ? ' (woman)' : ' (man)' : ''}</button>`).join(''); };
+const tidyHeads = d => { const o = {}; for (const w of FIGS) { const h = tidyHead(d?.[w]); if (h) o[w] = h; } return o; };
+const drawHeadRow = () => { const l = shape.kind === 'auto' ? items.some(isKid) || heads.c ? FIGS : ['w', 'm'] : [shape.kind]; $('headRow').hidden = !shape.on; $('headRow').innerHTML = l.map(w => `<button class="wide" data-head="${w}">${headFor(w) ? 'Change your photo' : 'Use your own head'}${l.length > 1 ? { w: ' (woman)', m: ' (man)', c: ' (child)' }[w] : ''}</button>`).join(''); };
 $('headRow').onclick = e => { const w = e.target.closest('button')?.dataset.head; if (w) { $('more').close(); openHead(w); } };

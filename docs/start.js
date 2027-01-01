@@ -16,7 +16,7 @@ const regroup = async (ids, secs) => {
 };
 // Adds what newer versions need to pieces saved by older ones. It only fills gaps, and never changes what she entered.
 const upgrade = async () => { for (const i of items) { let ch = false; if (i.sample && i.seasons === undefined) { Object.assign(i, unTag(i.id.slice(2))); ch = true; } if (i.sample && i.who === undefined) { i.who = whoOf(i.id.slice(2)); ch = true; } if (i.cat === 'bottom' && i.waist === undefined) { i.waist = await waistOf(i).catch(() => .62); ch = true; } if (ch) await put('items', i); } };
-const AI = ['ai/clothes2.js', 'ai/ort.js', 'ai/engine.bin', 'ai/model-0.bin', 'ai/model-1.bin', 'ai/kind.bin'];
+const AI = ['ai/clothes3.js', 'ai/body.bin', 'ai/ort.js', 'ai/engine.bin', 'ai/model-0.bin', 'ai/model-1.bin', 'ai/kind.bin'];
 const seed = () => SAMPLES.map(([c, k, name, color], n) => ({ id: 's-' + k, cat: c, name, color, sample: true, front: `img/${k}.webp`, back: NOBACK.includes(k) ? null : `img/${k}-back.webp`, ratio: RATIO[k], worn: [], made: -n, who: whoOf(k), ...unTag(k) }));
 // Phones still playing with the full first set of samples get the newer ones too. Any other closet is left as it is.
 const moreSamples = async () => {
@@ -30,7 +30,7 @@ const moreSamples = async () => {
   const old = await kv('opened').catch(() => 0); kv('opened', 1)?.catch?.(() => {}); if (db) tipSeen = !!await kv('tipMulti').catch(() => 1); drawCount(); show(old ? 'today' : 'closet');
   if (!framed && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(async () => {
     // Keep the cutout tool on the phone too, so adding clothes works offline.
-    const c = await caches.open('closet-ai-1'); await c.delete('ai/worker.js'); await c.delete('ai/clothes.js'); for (const f of AI) if (!await c.match(f)) await c.add(f);
+    const c = await caches.open('closet-ai-1'); await c.delete('ai/worker.js'); await c.delete('ai/clothes.js'); await c.delete('ai/clothes2.js'); for (const f of AI) if (!await c.match(f)) await c.add(f);
   }).catch(e => console.warn('offline copy', e));
 })();
 // Coming back to the app on a new day brings new picks.

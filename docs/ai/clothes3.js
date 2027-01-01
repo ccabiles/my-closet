@@ -1,10 +1,12 @@
 // Finds clothes in a photo and says what they are, on this device. Models are loaded when first needed and then kept.
 // find: 320x320 RGBA pixels in, one mask out. worn: 512x512 in, and out come masks for a top, a bottom and a dress on a person.
+// body: 256x256 in, and out come six masks: background, hair, skin, face, clothes, and things like shoes or bags.
 // kind: 224x224 in, and out comes a score for each kind of clothing, in the order of KINDS in add.js.
 import * as ort from './ort.js';
 const MODELS = {
   find: { size: 320, files: { 'model-0.bin': 23000000, 'model-1.bin': 21173029 } },
   worn: { size: 512, files: { 'worn-0.bin': 22131551, 'worn-1.bin': 22131551 } },
+  body: { size: 256, files: { 'body.bin': 4265144 } },
   kind: { size: 224, files: { 'kind.bin': 25827118 } },
 }, ENGINE = 14848852;
 let got = 0;
@@ -26,6 +28,12 @@ const start = async files => {
 };
 onmessage = async ({ data: { id, px, kind = 'find' } }) => {
   try {
+    if (kind === 'body') {
+      const s = await (ready.body ||= start(MODELS.body.files)), n = 65536, x = new Float32Array(3 * n); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) x[i * 3 + c] = px[i * 4 + c] / 255;
+      const out = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', x, [1, 256, 256, 3]) }), d = out[s.outputNames[0]].data, m = new Float32Array(6 * n);
+      for (let i = 0; i < n; i++) { let hi = -1e9, sum = 0; for (let c = 0; c < 6; c++) hi = Math.max(hi, d[i * 6 + c]); for (let c = 0; c < 6; c++) sum += Math.exp(d[i * 6 + c] - hi); for (let c = 0; c < 6; c++) m[c * n + i] = Math.exp(d[i * 6 + c] - hi) / sum; }
+      return postMessage({ id, mask: m }, [m.buffer]);
+    }
     const { size, files } = MODELS[kind], s = await (ready[kind] ||= start(files)), n = size * size, x = new Float32Array(3 * n), k = kind === 'kind', mean = k ? [.4815, .4578, .4082] : [.485, .456, .406], std = k ? [.2686, .2613, .2758] : [.229, .224, .225]; let top = 1;
     if (kind !== 'find') top = 255; else for (let i = 0; i < px.length; i++) if (i % 4 < 3 && px[i] > top) top = px[i];
     for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) x[c * n + i] = (px[i * 4 + c] / top - mean[c]) / std[c];

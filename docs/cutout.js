@@ -3,18 +3,70 @@
 const Cutout = {
   // Loads the model once and keeps it until free(). say(fraction) reports the first download.
   find(src, say) { return this.ask('find', 320, src, say).then(m => this.fit(src, m)); },
-  // Clothes on a person: finds the top, the bottom and the dress separately. mask, from find(), says where the person is.
-  async worn(src, mask, say) {
-    const w = src.width, h = src.height; let x0 = 0, y0 = 0, x1 = w, y1 = h;
+  // Is someone wearing the clothes? Reads hair, skin, face and clothes from the part of the photo that mask, from find(), covers.
+  // Gives { worn, heads, at, px }: px holds six 256x256 masks, and heads says how many head heights tall the person is, when all of them is in view.
+  async body(src, mask, say) {
+    const w = src.width, h = src.height; let a = w, b = h, c = 0, d = 0; for (let i = 0; i < mask.length; i++) if (mask[i] > .5) { const x = i % w, y = i / w | 0; a = Math.min(a, x); c = Math.max(c, x + 1); b = Math.min(b, y); d = Math.max(d, y + 1); } if (c - a < 20 || d - b < 20) return null;
+    const S = Math.ceil(Math.max(c - a, d - b) * 1.08), x0 = Math.round((a + c - S) / 2), y0 = Math.round((b + d - S) / 2), sq = document.createElement('canvas'); sq.width = sq.height = S; const x = sq.getContext('2d', { willReadFrequently: true }); x.drawImage(src, -x0, -y0);
+    const im = x.getImageData(0, 0, S, S), q = im.data; for (let i = 0; i < S * S; i++) { const X = i % S + x0, Y = (i / S | 0) + y0, v = X < 0 || Y < 0 || X >= w || Y >= h ? 0 : mask[Y * w + X]; for (let k = 0; k < 3; k++) q[i * 4 + k] = q[i * 4 + k] * v + 235 * (1 - v); q[i * 4 + 3] = 255; } x.putImageData(im, 0, 0);
+    const px = await this.ask('body', 256, sq, say), n = 65536, lab = new Uint8Array(n), count = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < n; i++) { let best = 0; for (let k = 1; k < 6; k++) if (px[k * n + i] > px[best * n + i]) best = k; lab[i] = best; count[best]++; }
+    let found = 0, rim = 0, top = 256, chin = 0, low = 0, end = 0, feet = 0; const all = n - count[0], skin = count[1] + count[2] + count[3], faces = new Uint16Array(256), cov = (() => { let m = 0; for (const v of mask) if (v > .5) m++; return m / (S * S); })();
+    for (let i = 0; i < n; i++) { const k = lab[i], X = i % 256, Y = i >> 8; if (!k) continue; low = Math.max(low, Y); if (k > 3) continue; found++; let out = false; for (const [u, v] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) { const p = X + u, r = Y + v; if (p < 0 || r < 0 || p > 255 || r > 255 || !lab[r * 256 + p]) out = true; } if (out) rim++; if (k !== 2) top = Math.min(top, Y); if (k === 3) faces[Y]++; }
+    for (let Y = 0; Y < 256; Y++) if (faces[Y] > 2) chin = Y; for (let i = Math.max(0, low - 8) * 256; i < (low + 1) * 256; i++) if (lab[i]) { end++; if (lab[i] === 2 || lab[i] === 5) feet++; }
+    const first = lab.findIndex(Boolean) >> 8, headed = count[3] > all * .015 && count[1] > all * .01 && top - first < (low - first) * .06, worn = skin > all * .045 && count[4] > all * .25 && all > cov * n * .65 && (rim > found * .3 || headed), tall = low - top, whole = count[3] > 20 && end && (feet > end * .5 || d < h * .98) && low - first > (c - a) / S * 256 * 2.3 && chin - top > 8 && tall > 110;
+    return { worn, heads: worn && whole ? tall / (chin - top) : 0, at: [x0, y0, S], px, lab, top: first, low };
+  },
+  // Clothes on a person: cuts out the top, the bottom or the dress separately, without face, hair, hands or feet.
+  // Gives [{ cat, mask, photo, share }]. photo is the picture with gaps in the fabric, left by hair or a hand, filled in from the fabric beside them.
+  async worn(src, mask, say, B) {
+    const w = src.width, h = src.height; B ||= mask && await this.body(src, mask, say); let x0 = 0, y0 = 0, x1 = w, y1 = h;
     if (mask) { let a = w, b = h, c = 0, d = 0; for (let i = 0; i < mask.length; i++) if (mask[i] > .5) { const x = i % w, y = i / w | 0; a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); d = Math.max(d, y); } if ((c - a) * (d - b) > w * h * .06) { const p = Math.max(c - a, d - b) * .06; x0 = Math.max(0, a - p | 0); y0 = Math.max(0, b - p | 0); x1 = Math.min(w, c + p | 0); y1 = Math.min(h, d + p | 0); } }
     const cw = x1 - x0, ch = y1 - y0, crop = document.createElement('canvas'); crop.width = cw; crop.height = ch; crop.getContext('2d', { willReadFrequently: true }).drawImage(src, -x0, -y0);
-    const all = await this.ask('worn', 512, crop, say), n = 512 * 512, parts = [];
-    for (const [k, cat] of ['top', 'bottom', 'dress'].entries()) { const m = all.slice(k * n, k * n + n); let on = 0; for (const v of m) if (v > .5) on++; if (on < n * .015) continue; const f = this.fit(crop, m), o = new Float32Array(w * h); for (let y = 0; y < ch; y++) o.set(f.subarray(y * cw, y * cw + cw), (y + y0) * w + x0); parts.push({ cat, mask: o, share: on / n }); }
-    return parts.filter(p => p.share > Math.max(...parts.map(q => q.share)) * .08).sort((a, b) => b.share - a.share);
+    const all = await this.ask('worn', 512, crop, say), N = 512, n = N * N, cats = ['top', 'bottom', 'dress'];
+    // Where each spot of this grid lies in the body masks.
+    const C = new Float32Array(n), K = new Uint8Array(n), legs = B ? B.low - (B.low - B.top) * .2 : 0; // how surely it is fabric, and what else it is: 1 hair, 2 skin, 3 something carried or worn
+    for (let i = 0; i < n; i++) {
+      const X = x0 + (i % N + .5) * cw / N, Y = y0 + ((i / N | 0) + .5) * ch / N, f = mask ? mask[Math.min(h - 1, Y | 0) * w + Math.min(w - 1, X | 0)] : 1, sum = all[i] + all[n + i] + all[2 * n + i]; if (!B) { C[i] = sum; continue; }
+      const u = Math.max(0, Math.min(254.999, (X - B.at[0]) / B.at[2] * 256 - .5)), v = Math.max(0, Math.min(254.999, (Y - B.at[1]) / B.at[2] * 256 - .5)), a = u | 0, b = v | 0, p = u - a, q = v - b, j = b * 256 + a, g = k => { const o = k * 65536 + j; return (B.px[o] * (1 - p) + B.px[o + 1] * p) * (1 - q) + (B.px[o + 256] * (1 - p) + B.px[o + 257] * p) * q; };
+      const hair = g(1), skin = g(2) + g(3), cloth = g(4), other = g(5); C[i] = Math.min(1, cloth + (g(0) + other * (b > legs ? .1 : .7)) * sum) * Math.min(1, f * 1.6); K[i] = f < .3 ? 0 : hair > .3 ? 1 : skin > (b > legs ? .2 : .4) ? 2 : other > .5 && sum < .5 ? 3 : 0;
+    }
+    // Some clothes, such as pyjamas or dark trousers in a dark room, mean nothing to the clothes model. Then the waist is where the fabric changes most.
+    let cloth = 0, known = 0; for (let i = 0; i < n; i++) if (C[i] > .5) { cloth++; if (all[i] + all[n + i] + all[2 * n + i] > .5) known++; }
+    const tops = [0, 1, 2].map(k => { let s = 0; for (let i = 0; i < n; i++) if (all[k * n + i] > .5 && C[i] > .5) s++; return s; });
+    if (B && (known < cloth * .35 || (known < cloth * .7 && tops[0] > known * .8))) {
+      const sm = document.createElement('canvas'); sm.width = sm.height = N; const sx = sm.getContext('2d', { willReadFrequently: true }); sx.drawImage(crop, 0, 0, N, N); const q = sx.getImageData(0, 0, N, N).data, row = new Float64Array(N * 7); let t = N, e = 0;
+      for (let i = 0; i < n; i++) if (C[i] > .5) { const y = i / N | 0; t = Math.min(t, y); e = Math.max(e, y); row[y * 7]++; for (let c = 0; c < 3; c++) { row[y * 7 + 1 + c] += q[i * 4 + c]; row[y * 7 + 4 + c] += q[i * 4 + c] ** 2; } }
+      const band = (a, b) => { const s = [0, 0, 0, 0, 0, 0, 0]; for (let y = Math.max(t, a | 0); y < Math.min(e + 1, b); y++) for (let c = 0; c < 7; c++) s[c] += row[y * 7 + c]; return s[0] ? [1, 2, 3].flatMap(c => { const m = s[c] / s[0]; return [m, Math.sqrt(Math.max(0, s[c + 3] / s[0] - m * m)) * .8]; }) : null; };
+      const H = e - t, R = H * .1; let at = 0, hi = 0; for (let y = t + H * .2 | 0; y < t + H * .75; y++) { const a = band(y - R, y), b = band(y, y + R); if (!a || !b) continue; const v = Math.hypot(...a.map((u, i) => u - b[i])); if (v > hi) { hi = v; at = y; } }
+      for (let i = 0; i < n; i++) { const y = i / N | 0; all[i] = hi > 45 && y < at ? 1 : 0; all[n + i] = hi > 45 && y >= at ? 1 : 0; all[2 * n + i] = hi > 45 ? 0 : 1; }
+    }
+    const blur = (a, R) => { const t = new Float32Array(n), o = new Float32Array(n); for (let y = 0; y < N; y++) { let s = 0; for (let x = -R; x < N; x++) { if (x + R < N) s += a[y * N + x + R]; if (x - R > 0) s -= a[y * N + x - R - 1]; if (x >= 0) t[y * N + x] = s; } } for (let x = 0; x < N; x++) { let s = 0; for (let y = -R; y < N; y++) { if (y + R < N) s += t[(y + R) * N + x]; if (y - R > 0) s -= t[(y - R - 1) * N + x]; if (y >= 0) o[y * N + x] = s; } } return o; };
+    const P = [0, 1, 2].map(k => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = all[k * n + i] * C[i]; return o; }), area = P.map(a => { let s = 0; for (const v of a) if (v > .5) s++; return s; }), sum = area[0] + area[1] + area[2] || 1, off = [false, false, false];
+    if (area[2] > sum * .5) { off[0] = area[0] < sum * .25; off[1] = area[1] < sum * .25; } else off[2] = true; for (const k of [0, 1]) if (area[k] < sum * .05) off[k] = true; if (off.every(Boolean)) off[area.indexOf(Math.max(...area))] = false;
+    const far = P.map(a => blur(a, 26)), lab = new Int8Array(n).fill(-1); for (let i = 0; i < n; i++) { if (C[i] < .5) continue; let best = -1, hi = 0; for (let k = 0; k < 3; k++) { if (off[k]) continue; const v = P[k][i] + far[k][i] / 2809 * .6 + 1e-9; if (v > hi) { hi = v; best = k; } } lab[i] = best; }
+    const out = [];
+    for (let k = 0; k < 3; k++) {
+      if (off[k]) continue; const on = new Uint8Array(n), id = new Int32Array(n), st = new Int32Array(n), sizes = [0]; for (let i = 0; i < n; i++) on[i] = lab[i] === k ? 1 : 0;
+      for (let s = 0; s < n; s++) if (on[s] && !id[s]) { let a = 0, z = 1; const me = sizes.length; st[0] = s; id[s] = me; while (a < z) { const i = st[a++], x = i % N; for (const j of [x ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (j >= 0 && j < n && on[j] && !id[j]) { id[j] = me; st[z++] = j; } } sizes.push(z); }
+      const big = Math.max(...sizes); if (big < n * .004) continue; let L = N, R = 0, T = N, D = 0, size = 0; for (let i = 0; i < n; i++) { if (on[i] && sizes[id[i]] < big * .1) on[i] = 0; if (on[i]) { const x = i % N, y = i / N | 0; L = Math.min(L, x); R = Math.max(R, x); T = Math.min(T, y); D = Math.max(D, y); size++; } }
+      // Hair over the fabric, and hands in front of it, leave gaps with fabric on both sides.
+      const gap = new Uint8Array(n), wide = (R - L) * .34, sure = on.slice(); for (let y = T; y <= D; y++) { let last = -1, kind = 0, clean = true; for (let x = L; x <= R; x++) { const i = y * N + x; if (sure[i]) { if (last >= 0 && x - last > 1 && x - last < wide && clean && kind) for (let q = last + 1; q < x; q++) gap[y * N + q] = kind; last = x; kind = 0; clean = true; } else { const c = K[i]; if (!c && !(C[i] > .08)) clean = false; if (c > kind) kind = c; } } }
+      for (let x = L; x <= R; x++) { let up = false; for (let y = T; y <= D; y++) { const i = y * N + x; if (sure[i]) up = true; else if (gap[i] > 1 && !up) gap[i] = 0; } let down = false; for (let y = D; y >= T; y--) { const i = y * N + x; if (sure[i]) down = true; else if (gap[i] && !down) gap[i] = 0; } }
+      // Long hair can hide a shoulder altogether. The other shoulder stands in for it, mirrored about the middle of the body.
+      const twin = new Int32Array(n).fill(-1); if (k !== 1) { const mids = []; for (let y = T + (D - T) * .45 | 0; y < T + (D - T) * .9; y++) { let a = -1, b = -1; for (let x = L; x <= R; x++) if (sure[y * N + x]) { if (a < 0) a = x; b = x; } if (a >= 0) mids.push(a + b); } const ax = mids.sort((a, b) => a - b)[mids.length >> 1]; if (ax) for (let y = T; y < T + (D - T) * .5; y++) for (let x = Math.max(0, L - 20); x < Math.min(N, R + 20); x++) { const i = y * N + x, q = ax - x; if (K[i] === 1 && !sure[i] && !gap[i] && q >= 0 && q < N && sure[y * N + q]) { twin[i] = y * N + q; gap[i] = 9; } } }
+      const m = new Float32Array(n); for (let i = 0; i < n; i++) m[i] = on[i] ? Math.max(.5, C[i]) : gap[i] ? 1 : lab[i] >= 0 && lab[i] !== k ? 0 : Math.min(C[i], .49) * (K[i] ? .4 : 1);
+      const f = this.fit(crop, m), o = new Float32Array(w * h), photo = document.createElement('canvas'); photo.width = w; photo.height = h; const px = photo.getContext('2d', { willReadFrequently: true }); px.drawImage(src, 0, 0); const im = px.getImageData(x0, y0, cw, ch), d = im.data, was = d.slice();
+      const cell = (x, y) => Math.min(N - 1, y * N / ch | 0) * N + Math.min(N - 1, x * N / cw | 0), edge = Math.max(2, Math.round(cw / 130));
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const c = cell(x, y); o[(y + y0) * w + x + x0] = gap[c] ? 1 : K[c] === 2 && !on[c] ? Math.min(f[y * cw + x], .3) : f[y * cw + x]; }
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (gap[cell(x, y)] === 9) { const t = twin[cell(x, y)], i = (y * cw + Math.min(cw - 1, ((t % N) + 1 - (x * N / cw) % 1) * cw / N | 0)) * 4; for (let c = 0; c < 3; c++) d[(y * cw + x) * 4 + c] = was[i + c]; } else if (gap[cell(x, y)]) { let e = x; while (e < cw && gap[cell(e, y)] && gap[cell(e, y)] < 9) e++; const a = Math.max(0, x - edge), b = Math.min(cw - 1, e + edge), len = b - a || 1;
+        for (let q = a + 1; q < b; q++) { const t = (q - a) / len, l = Math.max(0, a - (q - a)), r = Math.min(cw - 1, b + (b - q)), good = (p, e) => on[cell(p, y)] ? p : e, i = (y * cw + good(l, a)) * 4, j = (y * cw + good(r, b)) * 4, s = t * t * (3 - 2 * t); for (let c = 0; c < 3; c++) d[(y * cw + q) * 4 + c] = was[i + c] * (1 - s) + was[j + c] * s; } x = e - 1; }
+      px.putImageData(im, x0, y0); out.push({ cat: cats[k], mask: o, photo, share: size / n });
+    }
+    return out.sort((a, b) => b.share - a.share);
   },
   ask(kind, size, src, say = () => {}) {
     const team = kind === 'worn'; if (this.w && this.team !== team) this.free(); this.team = team; // the large model gets the phone's memory to itself
-    if (!this.w) { this.w = new Worker(new URL('ai/clothes2.js', document.baseURI), { type: 'module' }); this.jobs = new Map(); this.n = 0;
+    if (!this.w) { this.w = new Worker(new URL('ai/clothes3.js', document.baseURI), { type: 'module' }); this.jobs = new Map(); this.n = 0;
       const fail = m => { for (const j of this.jobs.values()) j.no(new Error(m)); this.jobs.clear(); this.w?.terminate(); this.w = null; };
       this.w.onerror = e => fail(e.message || 'worker'); this.w.onmessage = ({ data: d }) => { if (d.progress !== undefined) { for (const j of this.jobs.values()) j.say(d.progress); return; } const j = this.jobs.get(d.id); this.jobs.delete(d.id); if (j) d.error ? j.no(new Error(d.error)) : j.ok(d.mask); }; }
     const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, size, size); x.drawImage(src, 0, 0, size, size);

@@ -11,20 +11,29 @@ const idsOf = f => SLOTS.flatMap(s => f?.[s.id] || []), has = (f, id) => idsOf(f
 // Reads outfits saved by any version, including ones with a single extra stored as text.
 const tidyFit = f => {
   const o = {}; for (const s of SLOTS) { const v = [].concat(f?.[s.id] || []).map(String).filter(Boolean); if (v.length) o[s.id] = s.many ? v.slice(0, s.many) : v[0]; }
-  if (Array.isArray(f?.shut) && f.shut.length) o.shut = f.shut.filter(x => x === 'jacket' || x === 'layer'); if (f?.tuck) o.tuck = true; if (f?.who === 'm' || f?.who === 'w') o.who = f.who; return o;
+  if (Array.isArray(f?.shut) && f.shut.length) o.shut = f.shut.filter(x => x === 'jacket' || x === 'layer'); if (f?.tuck) o.tuck = true; if (['m', 'w', 'c'].includes(f?.who)) o.who = f.who; return o;
 };
 const without = (f, gone) => { const o = tidyFit(f); for (const s of SLOTS) { const v = [].concat(o[s.id] || []).filter(id => !gone(id)); if (!v.length) delete o[s.id]; else o[s.id] = s.many ? v : v[0]; } return o; };
 
 /* ---------- the figure, in centimetres on a 110 x 176 board ---------- */
-// kind: 'w' or 'm' always shows that figure, 'auto' follows the clothes. sh, wa and hi are hers, him holds his.
-let shape = { on: true, sh: 18, wa: 13, hi: 16.5, him: { sh: 21.5, wa: 15.5, hi: 16.5 } };
-const dims = who => who === 'm' ? shape.him : shape;
-const whoIn = f => { if (shape.kind === 'w' || shape.kind === 'm') return shape.kind; let n = 0; for (const i of idsOf(f).map(byId)) if (i) n += i.who === 'm' ? 1 : i.who === 'w' || i.cat === 'dress' ? -1 : 0; return n > 0 ? 'm' : n < 0 ? 'w' : f?.who || 'w'; };
+// kind: 'w', 'm' or 'c' (a child) always shows that figure, 'auto' follows the clothes. sh, wa and hi are hers, him holds his, kid holds a child's.
+let shape = { on: true, sh: 18, wa: 13, hi: 16.5, him: { sh: 21.5, wa: 15.5, hi: 16.5 }, kid: { sh: 16.8, wa: 13.6, hi: 15.2, age: 8 } };
+const FIGS = ['w', 'm', 'c'];
+const dims = who => who === 'm' ? shape.him : who === 'c' ? shape.kid : shape;
+// A child is about six heads tall and an adult seven and a half, so a child's head is bigger on the board, and everything else moves to make room for it.
+const headUp = who => who === 'c' ? lim(1.42 - .023 * shape.kid.age, 1.1, 1.36) : 1;
+const KNOTS = [[0, 0], [23.3, 29.1], [28.5, 32.5], [33.5, 36.5], [61, 64], [91, 95], [160, 161], [173, 173]];
+const grow = (who, y) => { if (who !== 'c' || y <= 0 || y >= 173) return y; const i = KNOTS.findIndex(k => k[0] > y), [a, b] = KNOTS[i - 1], [c, d] = KNOTS[i]; return y + (b + (d - b) * (y - a) / (c - a) - y) * (headUp(who) - 1) / .25; };
+// Children's clothes, told by what was picked by hand, by how the person in the photo was built, or by the size and name.
+const KIDSIZE = s => { const t = String(s || '').trim(), m = t.match(/^(\d{1,2})\s?[-–\/]\s?(\d{1,2})$/); return m ? +m[2] - m[1] === 1 && +m[2] <= 14 : /^(kids?|youth|toddler|boys?|girls?)\b/i.test(t) || /^\d{1,2}(\s?[-–\/]\s?\d{1,2})?\s?(t|y|yrs?|years?)\b/i.test(t) || /^([89]|1[0-5])\d\s?cm$/i.test(t); };
+const isKid = i => i.kid ?? (KIDSIZE(i.size) || /\b(kids|kid['’]s|children['’]?s|toddler|girls['’]?|boys['’]?|girl['’]s|boy['’]s|youth)(?![\w-])/i.test(`${i.name || ''} ${i.brand || ''}`));
+const whoFor = i => isKid(i) ? 'c' : i.who || '';
+const whoIn = f => { if (FIGS.includes(shape.kind)) return shape.kind; if (idsOf(f).map(byId).some(i => i && isKid(i))) return 'c'; let n = 0; for (const i of idsOf(f).map(byId)) if (i) n += i.who === 'm' ? 1 : i.who === 'w' || i.cat === 'dress' ? -1 : 0; return n > 0 ? 'm' : n < 0 ? 'w' : f?.who === 'm' ? 'm' : 'w'; };
 const BW = 110, BH = 176, CX = 55;
 // The outline of each half. feet moves each lower leg sideways, so that it comes out of its own trouser leg.
 const figurePaths = (who, feet = [0, 0]) => {
-  const { sh, wa, hi } = dims(who), nk = who === 'm' ? 1.3 : 1, half = s => [[3.4 * nk, 21], [3.5 * nk, 25, 3.6 * nk, 27, 5 * nk, 28.5], [9, 30.5, sh - 3, 30, sh - .5, 33.5], [sh + .6, 36, sh - 1.5, 41, sh - 2.5, 45], [sh - 2.5, 53, wa + .6, 57, wa, 64], [wa + .4, 71, hi - 1, 73, hi, 84], [hi, 97, hi * .5 + 4.2, 112, hi * .4 + 4.4, 122], [hi * .4 + 5, 134, 9, 148, 8, 160], [8.5, 165, 11, 168, 10, 170], [4, 170], [3, 166, 4, 160, 3.6, 154], [3, 140, 2.6, 126, 1.8, 114], [1.2, 104, .6, 96, 0, 91]].map(p => p.map((v, i) => i % 2 ? v : (CX + s * (v + (s < 0 ? feet[0] : feet[1]) * lim((p[i + 1] - 91) / 70, 0, 1))).toFixed(2)).join(' ')).map((p, i) => (i ? p.split(' ').length > 2 ? 'C' : 'L' : `M${CX} 21L`) + p).join('') + `L${CX} 21Z`;
-  return { head: `M${CX - 7.3} 13.5a7.3 9.8 0 1 0 14.6 0a7.3 9.8 0 1 0 -14.6 0Z`, face: `M${CX} 3.7A7.3 9.8 0 0 1 ${CX} 23.3Z`, left: half(-1), right: half(1) };
+  const { sh, wa, hi } = dims(who), nk = who === 'm' ? 1.3 : who === 'c' ? .9 : 1, s0 = headUp(who), rx = 7.3 * s0, ry = 9.8 * s0, cy = 13.5 * s0, n0 = grow(who, 21), half = s => [[3.4 * nk, 21], [3.5 * nk, 25, 3.6 * nk, 27, 5 * nk, 28.5], [9, 30.5, sh - 3, 30, sh - .5, 33.5], [sh + .6, 36, sh - 1.5, 41, sh - 2.5, 45], [sh - 2.5, 53, wa + .6, 57, wa, 64], [wa + .4, 71, hi - 1, 73, hi, 84], [hi, 97, hi * .5 + 4.2, 112, hi * .4 + 4.4, 122], [hi * .4 + 5, 134, 9, 148, 8, 160], [8.5, 165, 11, 168, 10, 170], [4, 170], [3, 166, 4, 160, 3.6, 154], [3, 140, 2.6, 126, 1.8, 114], [1.2, 104, .6, 96, 0, 91]].map(p => p.map((v, i) => i % 2 ? +grow(who, v).toFixed(2) : (CX + s * (v + (s < 0 ? feet[0] : feet[1]) * lim((p[i + 1] - 91) / 70, 0, 1))).toFixed(2)).join(' ')).map((p, i) => (i ? p.split(' ').length > 2 ? 'C' : 'L' : `M${CX} ${n0}L`) + p).join('') + `L${CX} ${n0}Z`;
+  return { head: `M${CX - rx} ${cy}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`, face: `M${CX} ${cy - ry}A${rx} ${ry} 0 0 1 ${CX} ${cy + ry}Z`, left: half(-1), right: half(1) };
 };
 // The arms follow the sleeves: S shoulder, E elbow, W wrist, H the middle of the hand.
 const armPath = a => { const L = [], R = [], n = 14, at = t => [0, 1].map(k => (1 - t) ** 2 * a.S[k] + 2 * t * (1 - t) * (2 * a.E[k] - (a.S[k] + a.W[k]) / 2) + t * t * a.W[k]), pts = []; for (let i = 0; i <= n; i++) { const t = i / n; pts.push([...at(t), 4.2 - 1.9 * t ** .8]); } const u = [0, 1].map(k => (a.H[k] - a.W[k]) / 4.6); for (const [d, r] of [[2, 2.5], [4, 2.9], [6, 2.7], [8, 1.9], [9.200, .7]]) pts.push([a.W[0] + u[0] * d, a.W[1] + u[1] * d, r]);
@@ -47,26 +56,35 @@ const cm = it => {
   else if (it.cat === 'shoes') h = Math.min(32, 36 / r);
   else if (it.cat === 'bag') h = Math.min(36, 32 / r);
   else { const k = kindOf(it); h = k === 'hat' ? 30 / r : k === 'eyes' ? 14 / r : k === 'neck' ? isScarf(it) ? 40 : Math.min(34, 17 / r) : k === 'tie' ? (r > 1 ? 11 / r : 46) : k === 'waist' ? 27 / r : Math.min(18, 18 / r); }
-  h *= lim(+it.k || 1, .5, 2); return { w: h * r, h };
+  w = h * r; // Trousers seen on someone, or folded, can look too short for what they are.
+  if (it.cat === 'bottom' && !it.sample && /jeans|trousers|leggings/i.test(it.kind || '') && !/short|crop|capri|skirt/i.test(it.name) && h < 92) { const up = Math.min(1.5, 92 / h); h *= up; w *= Math.max(1, up / 1.2); }
+  const k = lim(+it.k || 1, .5, 2); return { w: w * k, h: h * k };
 };
 const place = (it, slot, n, who) => {
-  let { w, h } = cm(it), x = CX, y = 27.5, z = 20; const d = dims(who), a = d.sh / (who === 'm' ? 19.5 : 18), b = (d.hi / 16.5 + d.wa / (who === 'm' ? 14 : 13)) / 2, wide = shape.on && { top: a, layer: a, jacket: a, bottom: b, dress: (d.sh / 18 + d.hi / 16.5) / 2 }[slot]; if (wide) w *= wide;
-  if (who === 'm' && shape.on && (slot === 'top' || slot === 'layer' || slot === 'jacket')) h *= 1.07;
+  let { w, h } = cm(it), x = CX, y = 27.5, z = 20; const d = dims(who), s = headUp(who), fi = fits.get(it.front), a = d.sh / (who === 'm' ? 19.5 : 18), b = (d.hi / 16.5 + d.wa / (who === 'm' ? 14 : 13)) / 2, wide = shape.on && { top: a, layer: a, jacket: a, bottom: b, dress: (d.sh / 18 + d.hi / 16.5) / 2 }[slot]; if (shape.on && fi?.torso && !it.sample) {
+    // The body of her own piece, measured from its picture, is made as wide as the figure is there.
+    const want = slot === 'dress' ? d.sh * 1.86 : d.sh * (slot === 'top' ? 2.16 : slot === 'layer' ? 2.24 : 2.4), k = lim(want / (fi.torso * w / lim(+it.k || 1, .5, 2)), .6, 1.35); w *= k; if (slot !== 'dress') { const was = h; h = lim(h * k, Math.min(was, 42), 112); if (who === 'c') h = Math.min(h, 84); }
+  } else if (wide) w *= wide;
+  if (!fi?.torso && who === 'm' && shape.on && (slot === 'top' || slot === 'layer' || slot === 'jacket')) h *= 1.07;
   if (slot === 'bottom') { y = 61; z = 15; } else if (slot === 'layer') { y = 27; z = 30; } else if (slot === 'jacket') { y = 26.5; z = 40; }
   else if (slot === 'shoes') { y = 173 - h; z = 12; } else if (slot === 'bag') { x = CX + 35; y = 78; z = 45; }
-  else if (slot === 'extra') { const k = kindOf(it); z = 50; if (k === 'hat') { y = Math.max(0, 12 - h); z = 52; } else if (k === 'eyes') y = 13 - h / 2; else if (k === 'neck') { y = isScarf(it) ? 25 : 26.5; if (!isScarf(it)) z = 35; } else if (k === 'tie') { y = 30; z = 27; } else if (k === 'waist') y = 62; else { x = 12; y = 26 + n * 26; } }
+  else if (slot === 'extra') { const k = kindOf(it); z = 50; if (k === 'hat') { z = 52;
+      // The crown goes round the head, and the edge sits at the brow. A brim may stick out further on either side.
+      if (fi?.crown) { const q = lim(+it.k || 1, .5, 2), to = Math.min(headWide(who) * s * 1.13 * q / fi.crown, 62); h *= to / w; w = to; x = CX + (.5 - fi.mid) * w; h = Math.max(h / 1.35, Math.min(h, 17.5 * s * q)); y = Math.max(-4, 12.8 * s - h); } else { w *= s; h *= s; y = Math.max(0, 12 * s - h); } }
+    else if (k === 'eyes') { w *= s; h *= s; y = 13 * s - h / 2; } else if (k === 'neck') { y = isScarf(it) ? 25 : 26.5; if (!isScarf(it)) z = 35; } else if (k === 'tie') { y = 30; z = 27; } else if (k === 'waist') { y = 62; if (who === 'c') { w *= b; h *= b; } } else { x = 12; y = 26 + n * 26; } }
+  if (who === 'c') { if (slot === 'bag') { w *= .82; h *= .82; } const k = slot === 'extra' && kindOf(it); if (k === 'neck' || k === 'tie') { w *= .84; h *= .84; } if (slot !== 'bag' && slot !== 'shoes' && k !== 'hat' && k !== 'eyes') y = grow(who, y); }
   return { x: x - w / 2 + (+it.dx || 0), y: y + (+it.dy || 0), w, h, z };
 };
 // Finds where the sleeves end, from the outlines of the clothes, so that hands come out of them.
 const armsOf = (list, who) => {
   const sh = dims(who).sh, cl = list.filter(p => ['top', 'layer', 'jacket', 'dress'].includes(p.slot)), coat = cl.find(p => p.slot === 'jacket' && !SLEEVELESS.test(p.it.name)), seen = coat ? [coat] : cl, far = new Map(), side = s => {
-    const S = [CX + s * (sh - 3.2), 35]; let best = null;
+    const S = [CX + s * (sh - 3.2), grow(who, 35)], kid = who === 'c' ? .9 : 1; let best = null;
     for (const p of seen) { const o = known(p); if (!o) continue; let top = 0, pts = []; const x0 = Math.max(20.5, sh + 1.5), y1 = p.slot === 'dress' ? 74 : 98;
       for (let v = 0; v < o.h; v += 2) for (let u = 0; u < o.w; u += 2) { if (o.a[v * o.w + u] <= 200) continue; const X = p.x + u / o.w * p.w, Y = p.y + v / o.h * p.h, d = s * (X - CX); if (d < x0 || Y < 31 || Y > y1) continue; const q = d + Y * .45; pts.push([X, Y, q]); top = Math.max(top, q); }
       const e = pts.filter(q => q[2] > top - 4.5), n = e.length; if (!n) continue; const t = [e.reduce((a, q) => a + q[0], 0) / n - s, e.reduce((a, q) => a + q[1], 0) / n], r = Math.hypot(t[0] - S[0], t[1] - S[1]); far.set(p, Math.max(far.get(p) || 0, r)); p.sleeved = r > 7; if (!best || r > best.r) best = { t, r, p, o }; }
     let E, W; const go = (a, len, d) => [a[0] + s * Math.sin(d) * len, a[1] + Math.cos(d) * len];
     if (best && best.r >= 40) { W = best.t; const m = Math.min(1, 62 / best.r); W = [S[0] + (W[0] - S[0]) * m, S[1] + (W[1] - S[1]) * m]; E = [(S[0] + W[0]) / 2 + s * .8, (S[1] + W[1]) / 2]; }
-    else { const d = best && best.r > 7 ? lim(Math.atan2(s * (best.t[0] - S[0]), best.t[1] - S[1]), .1, .5) : .19; E = go(S, 27, d); W = go(E, 25, d * .5); }
+    else { const d = best && best.r > 7 ? lim(Math.atan2(s * (best.t[0] - S[0]), best.t[1] - S[1]), .1, .5) : .19; E = go(S, 27 * kid, d); W = go(E, 25 * kid, d * .5); }
     const l = Math.hypot(W[0] - E[0], W[1] - E[1]) || 1, u = [0, 1].map(k => (W[k] - E[k]) / l); // Where the arm parts from the body, row by row from 40 cm down: in the gap beside the sleeve, if the picture has one.
     const raw = [...Array(75)].map((_, i) => { const y = 40 + i, m = y < E[1] ? S[0] + (E[0] - S[0]) * (y - S[1]) / (E[1] - S[1]) : E[0] + (W[0] - E[0]) * Math.min(1.2, (y - E[1]) / Math.max(1, W[1] - E[1])), ax = s * (m - CX), plain = ax - (best && best.r >= 40 ? 6.5 : 5); if (!best || best.r < 40) return [plain, 0];
       for (let d = ax + 2; d > Math.max(9, ax - 13); d -= .4) if (!solid(best.p, best.o, CX + s * d, y) && d < ax - 1.5) { let e = d; while (e > 9 && !solid(best.p, best.o, CX + s * e, y)) e -= .4; return e > 9 ? [Math.min((d + e) / 2, e + 2.3), 1] : [plain, 0]; } return [plain, 0]; }), hits = raw.map((r, i) => r[1] ? i : -1).filter(i => i >= 0), full = raw.map((r, i) => { if (r[1] || !hits.length) return r[0]; const n = hits.reduce((a, b) => Math.abs(b - i) < Math.abs(a - i) ? b : a); return i > n ? raw[n][0] : raw[n][0] + (r[0] - raw[n][0]) * Math.min(1, (n - i) / 12); });
@@ -74,11 +92,11 @@ const armsOf = (list, who) => {
     return { S, E, W, H: [W[0] + u[0] * 4.6, W[1] + u[1] * 4.6], cut, gap: hits.length > 8 && 40 + hits[0] < W[1] - 6 ? 40 + hits[0] : 0 };
   }, l = side(-1), r = side(1);
   // Clothes not measured yet, or photographed with their sleeves folded in, are shown without arms.
-  return { l, r, hide: cl.some(p => !known(p)) || seen.some(p => (p.slot === 'jacket' || KNIT.test(p.it.name)) && !SLEEVELESS.test(p.it.name) && (far.get(p) || 0) < 9) };
+  return { l, r, nk: grow(who, 27) - 27, hide: cl.some(p => !known(p)) || seen.some(p => (p.slot === 'jacket' || KNIT.test(p.it.name)) && !SLEEVELESS.test(p.it.name) && (far.get(p) || 0) < 9) };
 };
 // Puts bags in the hand, and jewelry on the wrist, hand and ears. dx and dy are her own adjustments.
-const wearOn = (list, arms) => {
-  let wrists = 0, rings = 0, aside = 0;
+const wearOn = (list, arms, who) => {
+  const hs = headUp(who); let wrists = 0, rings = 0, aside = 0;
   for (const p of list) {
     const it = p.it, r = it.ratio || 1, k = lim(+it.k || 1, .5, 2), dx = +it.dx || 0, dy = +it.dy || 0;
     if (p.slot === 'bag') { if (shape.on && !dx && !dy && !arms.hide) { const H = arms.r.H; p.x = H[0] - p.w / 2 + 1; p.y = Math.min(H[1] - 2.5, 172 - p.h); } continue; }
@@ -89,7 +107,7 @@ const wearOn = (list, arms) => {
       else if (r > 1.8) { on(at, a.E, wide, band, 48); const f = Math.min(1, wide / (band * r)); p.crop = [(1 - f) / 2, 0, f, 1]; }
       else { const h = 7 * k / r * .5; on(at, a.E, 7 * k, Math.min(h, 5 * k), 48); p.crop = [0, .5, 1, .5]; } }
     else if (shape.on && kind === 'ring') { const a = rings++ % 2 ? arms.r : arms.l, at = [0, 1].map(j => a.W[j] + (a.H[j] - a.W[j]) * 1.35); on(at, a.E, 2.6 * k, Math.min(2.6 * k / r * .62, 2.6 * k), 48); p.crop = [0, 0, 1, .62]; }
-    else if (kind === 'ears') { const m = fits.get(it.front) || { l: it.front, r: it.front, ratio: r }, w = Math.min(3.6, 9 * m.ratio) * k, h = w / m.ratio, xl = CX - 7.4 - w / 2 + dx, xr = CX + 7.4 - w / 2 + dx; Object.assign(p, { x: xl, y: 16 + dy, w: xr + w - xl, h, z: 51, pair: [{ u: m.l, x: xl, w, flip: m.one }, { u: m.r, x: xr, w }] }); if (!fits.get(it.front)) p.pair.forEach(s => { s.u = src(it); }); }
+    else if (kind === 'ears') { const m = fits.get(it.front) || { l: it.front, r: it.front, ratio: r }, w = Math.min(3.6, 9 * m.ratio) * k, h = w / m.ratio, xl = CX - 7.2 * hs - w / 2 + dx, xr = CX + 7.2 * hs - w / 2 + dx; Object.assign(p, { x: xl, y: 17 * hs + dy, w: xr + w - xl, h, z: 51, pair: [{ u: m.l, x: xl, w, flip: m.one }, { u: m.r, x: xr, w }] }); if (!fits.get(it.front)) p.pair.forEach(s => { s.u = src(it); }); }
     else if (!kind || kind === 'wrist' || kind === 'ring') { p.aside = true; p.x = 9 - p.w / 2 + dx; p.y = 20 + aside++ * 24 + dy; }
   }
 };
@@ -100,16 +118,16 @@ const layout = f => {
   for (const s of SLOTS) [].concat(f[s.id] || []).map(byId).filter(Boolean).forEach((it, n) => {
     const p = place(it, s.id, n, who), { legs, crotch } = s.id === 'bottom' && fits.get(it.front) || {}; if (s.id === 'bottom' && f.tuck) p.z = 25; Object.assign(p, { it, slot: s.id });
     // Trousers are about 28 cm from waist to crotch, which gives their true length even when a photo shows the legs apart.
-    if (legs) { const long = 28 / Math.max(crotch, .2); if (!it.sample && !it.k && long > p.h) p.h = Math.min(long > 84 ? 102 : long, p.h * 1.5); if (p.y + p.h > 146 && p.y + p.h < 163 && !it.k && !it.dy) p.h = 163 - p.y; if (p.y + p.h > 125) feet = [CX - p.x - legs[0] * p.w, p.x + legs[1] * p.w - CX].map(v => lim(v, 4.5, 19)); }
+    if (legs) { const long = 28 / Math.max(crotch, .2); if (!it.sample && !it.k && long > p.h) p.h = Math.min(long > 84 ? 102 : long, p.h * 1.5); if (p.y + p.h > 146 && p.y + p.h < 163 && !it.k && !it.dy) p.h = 163 - p.y; if (who === 'c') p.h = Math.max(20, grow(who, Math.min(172, 61 + p.h)) - grow(who, 61)); if (p.y + p.h > 125) feet = [CX - p.x - legs[0] * p.w, p.x + legs[1] * p.w - CX].map(v => lim(v, 4.5, 19)); }
     p.open = (s.id === 'jacket' || s.id === 'layer') && !!(f.top || f.dress || s.id === 'jacket' && f.layer) && !f.shut?.includes(s.id); if (s.id === 'shoes') shoes = p; out.push(p);
   });
   const m = shoes && fits.get(shoes.it.front);
   if (m) {
-    const it = shoes.it, k = lim(+it.k || 1, .5, 2), w = (m.side ? 17 : 10.5) * k, h = (m.side ? Math.min(26 / m.ratio, /boot|wellie/i.test(it.name) ? 40 : 16) : Math.min(10.5 / m.ratio, 15)) * k, out = m.side ? feet[0] + feet[1] < 13 ? 3.4 : 2.2 : 0, dx = +it.dx || 0, y = 173 - h + (+it.dy || 0), xl = CX - feet[0] - out - w / 2 + dx, xr = CX + feet[1] + out - w / 2 + dx;
+    const it = shoes.it, k = lim(+it.k || 1, .5, 2), q = k * (who === 'c' ? .9 : 1), w = (m.side ? 17 : 10.5) * q, h = (m.side ? Math.min(26 / m.ratio, /boot|wellie/i.test(it.name) ? 40 : 16) : Math.min(10.5 / m.ratio, 15)) * q, out = m.side ? feet[0] + feet[1] < 13 ? 3.4 : 2.2 : 0, dx = +it.dx || 0, y = 173 - h + (+it.dy || 0), xl = CX - feet[0] - out - w / 2 + dx, xr = CX + feet[1] + out - w / 2 + dx;
     // Side-on shoes point outwards, one each way. Shoes seen from the front keep their own left and right.
     Object.assign(shoes, { x: xl, y, w: xr + w - xl, h, pair: [{ u: m.l, x: xl, w, flip: m.one && m.right }, { u: m.r, x: xr, w, flip: m.one && !m.right }] });
   }
-  const arms = armsOf(out, who); wearOn(out, arms); return { who, feet: feet.map(v => v - ANKLE), arms, list: out };
+  const arms = armsOf(out, who); wearOn(out, arms, who); return { who, feet: feet.map(v => v - ANKLE), arms, list: out };
 };
 const board = (f, tag = 'span', bare, seen = layout(f), back) => {
   const { who, feet, arms, list } = seen, pc = v => `${(v * 100).toFixed(2)}%`;
@@ -130,13 +148,14 @@ let going = '';
 const SHIRT = /oxford|\b(?<!t-|t |polo |sweat)shirt/i; // tops that take a tie
 // Wishlist pieces only join outfits when that is switched on in settings.
 const usable = own => items.filter(i => !i.wish || look0.wishFit && !own);
-const bothKinds = () => items.some(i => i.who === 'm') && items.some(i => i.who === 'w');
+// Whose clothes are here: 'w', 'm', 'c' for a child, and '' for an adult's own pieces, which carry no mark.
+const kindsHere = () => [...new Set(items.filter(i => i.cat !== 'hat' && i.cat !== 'extra' && i.cat !== 'jewel' && i.cat !== 'bag').map(whoFor))], bothKinds = () => { const k = kindsHere(); return k.includes('m') && k.includes('w') || k.includes('c') && k.length > 1; };
 const lastWorn = i => i.worn?.length ? ago(i.worn[i.worn.length - 1]) : 999;
 // Tries many outfits and keeps the best: right for the weather and occasion, colours that sit together, not worn lately.
 const suggest = ({ temp = seasonNow(), wet = false, occ = going, skip = [], who = '', own = false } = {}) => {
   const items = usable(own);
-  who = shape.kind === 'w' || shape.kind === 'm' ? shape.kind : who || bothKinds() && (Math.random() < .5 ? 'm' : 'w');
-  const okFor = i => !who || !i.who || i.who === who, sort = l => Object.fromEntries(CATS.map(c => [c.id, l.filter(i => i.cat === c.id)])); let by = sort(items.filter(okFor)); if (!by.dress.length && !(by.top.length && by.bottom.length)) by = sort(items);
+  const here = kindsHere(), all = bothKinds(); who = FIGS.includes(shape.kind) ? shape.kind : who || (all ? here[Math.random() * here.length | 0] : '');
+  const kids = here.includes('c'), okFor = i => { const w = whoFor(i); return who === 'c' ? w === 'c' || !w && (!kids || ['hat', 'extra', 'bag'].includes(i.cat)) : w !== 'c' && (!who || !w || w === who); }, sort = l => Object.fromEntries(CATS.map(c => [c.id, l.filter(i => i.cat === c.id)])); let by = sort(items.filter(okFor)); if (!by.dress.length && !(by.top.length && by.bottom.length)) by = sort(items);
   const rnd = a => a[Math.random() * a.length | 0], chance = p => Math.random() < p;
   const misfit = i => (i.seasons?.length && !i.seasons.includes(temp) ? 9 : 0) + (occ && i.occ?.length && !i.occ.includes(occ) ? 7 : 0) + (occ && !i.occ?.length ? 1 : 0);
   const good = c => { const l = by[c].filter(i => misfit(i) < 5); return l.length ? l : by[c]; }, pool = Object.fromEntries(CATS.map(c => [c.id, good(c.id)]));
@@ -156,7 +175,7 @@ const suggest = ({ temp = seasonNow(), wet = false, occ = going, skip = [], who 
   return best;
 };
 // In a closet with clothes for both, the next pick is for the other figure.
-const other = f => f?.who && bothKinds() ? f.who === 'm' ? 'w' : 'm' : '';
+const other = f => { if (!f || !bothKinds()) return ''; const l = kindsHere().filter(k => k && k !== whoIn(f)); return l[Math.random() * l.length | 0] || ''; };
 const setWorn = async (f, day, on) => { for (const it of idsOf(f).map(byId).filter(i => i && !i.wish)) { it.worn = on ? [...new Set([...(it.worn || []), day])].sort() : (it.worn || []).filter(x => x !== day); await put('items', it); } };
 
 /* ---------- Outfit screen ---------- */
